@@ -4,10 +4,10 @@
     "startDate": "2026-09-28",
     "startWeight": 86.5,
     "targetWeight": 78,
-    "targetDate": "2027-03-31",
-    "kcalTarget": 2450,
-    "weeklyTrainings": 4,
-    "trainings": ["Upper A", "Lower", "Upper B", "Rower"]
+    "targetDate": "2027-04-30",
+    "kcalTarget": 2300,
+    "weeklyTrainings": 3,
+    "trainings": ["Upper A", "Upper B", "Rower"]
   },
   "entries": [
     {"date": "2026-09-28", "weight": 87.5, "kcal": 2900, "mood": 2, "sleep": 7.2, "sleepScore": 78},

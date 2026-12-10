@@ -81,7 +81,7 @@ u Garmina może przestać działać, dopóki biblioteka nie dostanie poprawki.
 
 Podłączenie (raz):
 
-1. Python 3.12+: `winget install Python.Python.3.12`, potem w nowym terminalu `pip install garminconnect==0.3.17`.
+1. Python 3.12+: `winget install Python.Python.3.12`, potem w nowym terminalu `pip install garminconnect==0.3.22`.
 2. `python scripts/garmin_login.py`: e-mail, hasło i kod MFA do Garmin Connect. Hasło nigdzie się nie zapisuje, token
    ląduje w schowku.
 3. Repo na GitHubie → Settings → Secrets and variables → Actions → New repository secret: `GARMIN_TOKENS`, wklej token.

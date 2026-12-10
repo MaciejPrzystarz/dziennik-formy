@@ -1,6 +1,6 @@
 """Garmin Connect -> days for the diary (JSON list), applied later by scripts/garmin-apply.mjs.
 
-Uses the unofficial garminconnect library (pip install garminconnect==0.3.17). Logs in with the
+Uses the unofficial garminconnect library (pip install garminconnect==0.3.22). Logs in with the
 token file made by scripts/garmin_login.py; no password here. When Garmin refreshes the token,
 the library writes the new one back to the same file, and the workflow saves it as a secret.
 

@@ -6,7 +6,7 @@ GitHub -> Settings -> Secrets and variables -> Actions. The password is not save
 
 Run it again when the Garmin workflow says the login stopped working (e.g. 30 days without any run).
 
-Usage: pip install garminconnect==0.3.17 && python scripts/garmin_login.py
+Usage: pip install garminconnect==0.3.22 && python scripts/garmin_login.py
 """
 import getpass
 import shutil

@@ -65,7 +65,7 @@ jobs:
           node-version: 24
       - name: Install garminconnect
         if: steps.setup.outputs.run == 'true'
-        run: pip install --quiet garminconnect==0.3.17
+        run: pip install --quiet garminconnect==0.3.22
 
       - name: Token to a file
         if: steps.setup.outputs.run == 'true'

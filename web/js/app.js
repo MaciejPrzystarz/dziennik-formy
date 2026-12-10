@@ -35,6 +35,7 @@
     pick: null, // the day picked on the activity pills
     pickManual: false, // true once a pill was tapped; otherwise the pick follows the data
     sessPage: 0, // page of the trainings card, 0 = newest
+    gRange: 30, // days on the Garmin page
     gym: { editDate: null, touched: false, prefill: null, armed: false, timer: 0 },
     quickDirty: false // the quick form on the today card has typing that isn't saved yet
   };
@@ -144,6 +145,7 @@
     $('#weeks').hidden = !has;
     $('#logbook').hidden = !has;
     $('#gym').hidden = !has;
+    $('#garmin').hidden = !has;
     if (!has) {
       setTab('przeglad');
       return;
@@ -153,7 +155,8 @@
     renderActivity(vm);
     renderSessionsCard(vm);
     renderTiles(vm);
-    renderGarminDetail(vm);
+    renderGarminPage(vm);
+    drawGarminCharts(vm);
     renderMoodDetail(vm);
     renderMacroNote(vm);
     renderCharts(vm);
@@ -229,10 +232,11 @@
       `tydzień ${esc(U.fmtRange(vm.week.start, vm.week.end))}`
     ];
     const todays = vm.byDate.get(vm.today);
-    if (has) parts.push(todays ? '<span class="ok">● dziś zapisane</span>' : '<span class="wait">● dzisiejszy wpis czeka</span>');
+    const logged = todays && S.isLogged(todays); // a day with only the watch's numbers still waits for calories and mood
+    if (has) parts.push(logged ? '<span class="ok">● dziś zapisane</span>' : '<span class="wait">● dzisiejszy wpis czeka</span>');
     const line = $('#today-line');
     line.innerHTML = `// ${parts.join(' · ')}`;
-    line.title = has && todays ? `Dziś: ${entrySummary(todays)}` : '';
+    line.title = has && logged ? `Dziś: ${entrySummary(todays)}` : '';
 
     DF.barbell.render($('#barbell'), vm.pl, anim);
     $('#barbell-caption').textContent = barbellCaption(vm);
@@ -408,14 +412,11 @@
   }
 
   // 03: the last seven days as pills for one metric, the selected day's numbers underneath.
+  const STEPS_GOAL = 8000;
   const METRICS = {
     kcal: {
       key: 'kcal', unit: 'kcal', fmt: (v) => U.fmtInt(v), label: 'kcal<br>średnio',
       target: (s) => s.kcalTarget, hi: (v, s) => S.kcalState(v, s.kcalTarget) === 'over'
-    },
-    protein: {
-      key: 'protein', unit: 'g', fmt: (v) => U.fmtInt(v), label: 'g białka<br>średnio',
-      target: (s) => s.proteinTarget || null, hi: () => false
     },
     sleep: {
       key: 'sleep', unit: 'h', fmt: (v) => U.fmt1(v), label: 'h snu<br>średnio',
@@ -423,7 +424,23 @@
     },
     steps: {
       key: 'steps', unit: 'kroków', fmt: (v) => U.fmtInt(v), label: 'kroków<br>średnio',
+      target: () => STEPS_GOAL, hi: () => false
+    },
+    restingHr: {
+      key: 'restingHr', unit: 'ud./min', fmt: (v) => U.fmtInt(v), label: 'ud./min<br>tętno spocz.',
       target: () => null, hi: () => false
+    },
+    hrv: {
+      key: 'hrv', unit: 'ms', fmt: (v) => U.fmtInt(v), label: 'ms HRV<br>średnio',
+      target: () => null, hi: () => false
+    },
+    bodyBatteryHigh: {
+      key: 'bodyBatteryHigh', unit: '/100', fmt: (v) => U.fmtInt(v), label: 'Body Battery<br>maks. średnio',
+      target: () => null, hi: (v) => v < 50
+    },
+    stress: {
+      key: 'stress', unit: '/100', fmt: (v) => U.fmtInt(v), label: 'stres<br>średnio',
+      target: () => null, hi: (v) => v > 50
     }
   };
   const BAR_TOP = 80; // the tallest pill takes 80% of the plot; the rest is room for the value chip
@@ -506,19 +523,18 @@
       value: kcal != null ? `${U.fmtInt(kcal)} kcal` : '–',
       state: kcal == null ? 'none' : kState === 'ok' ? 'good' : kState === 'over' ? 'bad' : 'logged'
     });
-    const protein = num('protein');
-    const rest = e ? macroLine({ fat: e.fat, carbs: e.carbs }) : '';
-    rows.push({
-      detail: 'd-macro', name: 'Białko', sub: rest || (s.proteinTarget ? `cel ${U.fmtInt(s.proteinTarget)} g` : 'makro'),
-      value: protein != null ? `${U.fmtInt(protein)} g` : '–',
-      state: protein == null ? 'none' : s.proteinTarget && protein >= s.proteinTarget * 0.95 ? 'good' : 'logged'
-    });
     const sleep = num('sleep');
     const score = num('sleepScore');
     rows.push({
-      detail: 'd-sleep', name: 'Sen', sub: score != null ? `ocena ${score}/100` : `cel ${S.SLEEP_GOOD} h`,
+      detail: 'd-sleep', name: 'Sen',
+      sub: [score != null ? `ocena ${score}/100` : `cel ${S.SLEEP_GOOD} h`, num('bodyBatteryHigh') != null ? `Body Battery ${num('bodyBatteryHigh')}` : ''].filter(Boolean).join(' · '),
       value: sleep != null ? `${U.fmtHours(sleep)} h` : score != null ? `${score}/100` : '–',
       state: sleep == null && score == null ? 'none' : sleep != null && sleep >= S.SLEEP_GOOD ? 'good' : 'logged'
+    });
+    const steps = num('steps');
+    rows.push({
+      detail: 'tab:garmin', name: 'Kroki', sub: `cel ${U.fmtInt(STEPS_GOAL)}`,
+      value: steps != null ? U.fmtInt(steps) : '–', state: steps == null ? 'none' : steps >= STEPS_GOAL ? 'good' : 'logged'
     });
     const weight = num('weight');
     const avg = vm.ma.get(key);
@@ -641,41 +657,36 @@
 
   const meter = (ratio) => `<span class="meter" aria-hidden="true"><i style="width:${(U.clamp(ratio, 0, 1) * 100).toFixed(1)}%"></i></span>`;
 
-  // t.state: 'good' | 'bad' | 'flat' | 'none' (no data yet); t.accent: lime | cyan | amber | pink
-  function tile(t) {
-    const chip = t.chip ? `<span class="tile-chip is-${t.state}">${esc(t.chip)}</span>` : '';
-    return `<button type="button" class="tile is-${t.state}" data-detail="${t.detail}" aria-haspopup="dialog" style="--c:var(--${t.accent})">` +
-      `<span class="tile-icon"><svg aria-hidden="true"><use href="#${t.icon}"/></svg></span>` +
+  // t.state: 'good' | 'bad' | 'flat' | 'none' (no data yet); t.accent: lime | cyan | amber | pink | violet
+  function tileInner(t) {
+    const chip = t.chip ? `<span class="tile-chip is-${t.chipState || t.state}">${esc(t.chip)}</span>` : '';
+    return `<span class="tile-icon"><svg aria-hidden="true"><use href="#${t.icon}"/></svg></span>` +
       `<span class="tile-label">${esc(t.label)}</span>${chip}` +
       `<span class="tile-value">${t.value}</span>` +
       `<span class="tile-sub">${esc(t.sub)}</span>` +
-      (t.viz ? `<span class="tile-viz">${t.viz}</span>` : '') +
-      '</button>';
+      (t.viz ? `<span class="tile-viz">${t.viz}</span>` : '');
   }
+
+  function tile(t) {
+    return `<button type="button" class="tile is-${t.state}${t.wide ? ' is-wide' : ''}" data-detail="${t.detail}" aria-haspopup="${t.detail.startsWith('tab:') ? 'false' : 'dialog'}" style="--c:var(--${t.accent})">` +
+      tileInner(t) + '</button>';
+  }
+
+  // A tile that only shows a number (the Garmin page).
+  const kpi = (t) => `<div class="tile is-static is-${t.state}" style="--c:var(--${t.accent})">${tileInner(t)}</div>`;
+
+  const STRESS_LEVEL = (v) => (v < 26 ? 'spokój' : v < 51 ? 'niski' : v < 76 ? 'średni' : 'wysoki');
 
   function renderTiles(vm) {
     const s = vm.settings;
     const days = last7(vm);
     const tiles = [];
 
-    // Weight: 7-day average, pace and the plan
-    const trendLine = U.dayRange(U.addDays(vm.today, -27), vm.today).map((d) => (vm.ma.has(d) ? vm.ma.get(d) : null));
-    const perWeek = vm.slopeDay != null ? vm.slopeDay * 7 : null;
-    const d = vm.planDiff;
-    tiles.push({
-      detail: 'd-weight', icon: 'i-scale', accent: 'lime', label: 'Waga, średnia z 7 dni',
-      state: d == null ? 'none' : d <= -0.1 ? 'good' : d >= 0.3 ? 'bad' : 'flat',
-      chip: d == null ? '' : Math.abs(d) < 0.1 ? 'z planem' : d < 0 ? `${U.fmt1(-d)} przed planem` : `${U.fmt1(d)} za planem`,
-      value: vm.prog.trend != null ? `${U.fmt1(vm.prog.trend)}<small>kg</small>` : '–',
-      viz: sparkline(trendLine),
-      sub: perWeek != null ? `${U.signed(perWeek)} kg na tydzień` : 'za mało pomiarów na tempo'
-    });
-
     // Calories: 7-day average against the target
     const k = vm.kcal;
     const kState = k ? S.kcalState(k.avg, s.kcalTarget) : null;
     tiles.push({
-      detail: 'd-kcal', icon: 'i-flame', accent: 'amber', label: 'Kalorie, średnia z 7 dni',
+      detail: 'd-kcal', icon: 'i-flame', accent: 'amber', label: 'Kalorie · 7 dni',
       state: !k ? 'none' : kState === 'over' ? 'bad' : kState === 'ok' ? 'good' : 'flat',
       chip: !k ? '' : kState === 'over' ? 'ponad cel' : kState === 'ok' ? 'w celu' : 'poniżej celu',
       value: k ? `${U.fmtInt(k.avg)}<small>kcal</small>` : '–',
@@ -683,30 +694,73 @@
       sub: k ? `w celu ${k.ok} z ${k.logged} ${k.logged === 1 ? 'dnia' : 'dni'}, cel ${U.fmtInt(s.kcalTarget)}` : 'brak kalorii z 7 dni'
     });
 
-    // Protein (and the rest of the macros underneath)
-    const mc = vm.macros;
-    const protein = mc && mc.protein;
-    const rest = mc ? macroLine({ fat: mc.fat && mc.fat.avg, carbs: mc.carbs && mc.carbs.avg }) : '';
-    const proteinOk = protein && s.proteinTarget && protein.avg >= s.proteinTarget * 0.95;
-    tiles.push({
-      detail: 'd-macro', icon: 'i-egg', accent: 'cyan', label: 'Białko, średnia z 7 dni',
-      state: !protein ? 'none' : proteinOk ? 'good' : 'flat',
-      chip: protein && s.proteinTarget ? (proteinOk ? 'w celu' : `cel ${U.fmtInt(s.proteinTarget)} g`) : '',
-      value: protein ? `${U.fmtInt(protein.avg)}<small>g</small>` : '–',
-      viz: protein && s.proteinTarget ? meter(protein.avg / s.proteinTarget) : '',
-      sub: !mc ? 'brak makro z 7 dni' : rest || 'tłuszcze i węgle bez wpisów'
-    });
-
-    // Sleep: hours against 7 h
+    // Sleep: hours against 7 h, with the score
     const sl = vm.sleep;
     const hours = sl && sl.hours != null ? sl.hours : null;
     tiles.push({
-      detail: 'd-sleep', icon: 'i-moon', accent: 'cyan', label: 'Sen, średnia z 7 dni',
+      detail: 'd-sleep', icon: 'i-moon', accent: 'cyan', label: 'Sen · 7 dni',
       state: hours == null ? 'none' : hours >= S.SLEEP_GOOD ? 'good' : hours < 6.5 ? 'bad' : 'flat',
       chip: hours == null ? '' : hours >= S.SLEEP_GOOD ? '7 h i więcej' : 'poniżej 7 h',
       value: hours != null ? `${U.fmt1(hours)}<small>h</small>` : '–',
       viz: hours != null ? miniBars(numbersOf(vm, days, 'sleep'), S.SLEEP_GOOD, (v) => (v < S.SLEEP_GOOD ? 'is-hi' : '')) : '',
       sub: !sl ? 'brak snu z 7 dni' : sl.score != null ? `ocena snu ${U.fmtInt(sl.score)}/100` : 'bez oceny snu'
+    });
+
+    // Steps: 7-day average against the goal
+    const steps = numbersOf(vm, days, 'steps');
+    const stepsAvg = mean(steps);
+    const stepsOk = steps.filter((v) => v != null && v >= STEPS_GOAL).length;
+    tiles.push({
+      detail: 'tab:garmin', icon: 'i-steps', accent: 'lime', label: 'Kroki · 7 dni',
+      state: stepsAvg == null ? 'none' : stepsAvg >= STEPS_GOAL ? 'good' : 'flat',
+      chip: stepsAvg == null ? '' : stepsAvg >= STEPS_GOAL ? 'ponad cel' : `cel ${U.fmtInt(STEPS_GOAL)}`,
+      value: stepsAvg != null ? U.fmtInt(stepsAvg) : '–',
+      viz: stepsAvg != null ? miniBars(steps, STEPS_GOAL, () => '') : '',
+      sub: stepsAvg != null ? `cel osiągnięty ${stepsOk} z ${steps.filter((v) => v != null).length} dni` : 'przyjdą z Garmina'
+    });
+
+    // Recovery: last night's HRV, resting heart rate
+    const lastG = S.sorted(vm.entries).filter((e) => typeof e.hrv === 'number' || typeof e.restingHr === 'number').pop() || null;
+    const recParts = [];
+    if (lastG && typeof lastG.restingHr === 'number') recParts.push(`tętno spocz. ${lastG.restingHr}`);
+    const hrAvg = mean(numbersOf(vm, days, 'restingHr'));
+    if (hrAvg != null) recParts.push(`średnio ${U.fmtInt(hrAvg)}`);
+    const hrvGood = lastG && lastG.hrvStatus === 'balanced';
+    const hrvBad = lastG && (lastG.hrvStatus === 'low' || lastG.hrvStatus === 'poor');
+    tiles.push({
+      detail: 'tab:garmin', icon: 'i-heart', accent: 'pink', label: 'Regeneracja',
+      state: !lastG ? 'none' : hrvBad ? 'bad' : hrvGood ? 'good' : 'flat',
+      chip: lastG && lastG.hrvStatus ? `HRV ${HRV_LABELS[lastG.hrvStatus] || lastG.hrvStatus}` : '',
+      value: !lastG ? '–' : typeof lastG.hrv === 'number' ? `${lastG.hrv}<small>ms HRV</small>` : `${lastG.restingHr}<small>ud./min</small>`,
+      viz: lastG ? sparkline(numbersOf(vm, U.dayRange(U.addDays(vm.today, -13), vm.today), typeof lastG.hrv === 'number' ? 'hrv' : 'restingHr')) : '',
+      sub: !lastG ? 'przyjdzie z Garmina' : [U.fmtRelative(lastG.date, vm.today), ...recParts].join(', ')
+    });
+
+    // Body Battery and stress: 7-day averages
+    const bbHi = mean(numbersOf(vm, days, 'bodyBatteryHigh'));
+    const bbLo = mean(numbersOf(vm, days, 'bodyBatteryLow'));
+    const stress = mean(numbersOf(vm, days, 'stress'));
+    tiles.push({
+      detail: 'tab:garmin', icon: 'i-battery', accent: 'cyan', label: 'Body Battery',
+      state: bbHi == null ? 'none' : bbHi >= 75 ? 'good' : bbHi < 50 ? 'bad' : 'flat',
+      chip: stress != null ? `stres ${STRESS_LEVEL(stress)}` : '',
+      chipState: stress == null ? 'flat' : stress > 50 ? 'bad' : stress < 26 ? 'good' : 'flat',
+      value: bbHi != null ? `${U.fmtInt(bbHi)}<small>/ ${bbLo != null ? U.fmtInt(bbLo) : '–'}</small>` : '–',
+      viz: bbHi != null ? meter(bbHi / 100) : '',
+      sub: bbHi != null ? `maks. / min. dnia${stress != null ? `, stres ${U.fmtInt(stress)}` : ''}` : 'przyjdzie z Garmina'
+    });
+
+    // Weight: 7-day average, pace and the plan
+    const trendLine = U.dayRange(U.addDays(vm.today, -27), vm.today).map((d) => (vm.ma.has(d) ? vm.ma.get(d) : null));
+    const perWeek = vm.slopeDay != null ? vm.slopeDay * 7 : null;
+    const d = vm.planDiff;
+    tiles.push({
+      detail: 'd-weight', icon: 'i-scale', accent: 'lime', label: 'Waga · 7 dni',
+      state: d == null ? 'none' : d <= -0.1 ? 'good' : d >= 0.3 ? 'bad' : 'flat',
+      chip: d == null ? '' : Math.abs(d) < 0.1 ? 'z planem' : d < 0 ? `${U.fmt1(-d)} przed planem` : `${U.fmt1(d)} za planem`,
+      value: vm.prog.trend != null ? `${U.fmt1(vm.prog.trend)}<small>kg</small>` : '–',
+      viz: sparkline(trendLine),
+      sub: perWeek != null ? `${U.signed(perWeek)} kg na tydzień` : 'za mało pomiarów na tempo'
     });
 
     // Trainings this week
@@ -717,7 +771,7 @@
       : '<i class="slot is-open"></i>')).join('');
     const left = s.weeklyTrainings - done.length;
     tiles.push({
-      detail: 'd-train', icon: 'i-dumbbell', accent: 'lime', label: 'Treningi w tym tygodniu',
+      detail: 'd-train', icon: 'i-dumbbell', accent: 'amber', label: 'Treningi',
       state: s.weeklyTrainings > 0 && left <= 0 ? 'good' : 'flat',
       chip: s.weeklyTrainings === 0 ? '' : left > 0 ? `jeszcze ${left}` : 'komplet',
       value: `${done.length}<small>/${s.weeklyTrainings}</small>`,
@@ -725,27 +779,11 @@
       sub: done.length ? done.map((x) => x.training).join(', ') : 'jeszcze bez treningu'
     });
 
-    // Recovery (Garmin): last night's HRV, resting heart rate, Body Battery
-    const lastG = S.sorted(vm.entries).filter((e) => typeof e.hrv === 'number' || typeof e.restingHr === 'number').pop() || null;
-    const recParts = [];
-    if (lastG && typeof lastG.restingHr === 'number') recParts.push(`tętno spocz. ${lastG.restingHr}`);
-    if (lastG && typeof lastG.bodyBatteryHigh === 'number') recParts.push(`Body Battery ${lastG.bodyBatteryHigh}`);
-    const hrvGood = lastG && lastG.hrvStatus === 'balanced';
-    const hrvBad = lastG && (lastG.hrvStatus === 'low' || lastG.hrvStatus === 'poor');
-    tiles.push({
-      detail: 'd-garmin', icon: 'i-heart', accent: 'pink', label: lastG ? `Regeneracja, ${U.fmtRelative(lastG.date, vm.today)}` : 'Regeneracja',
-      state: !lastG ? 'none' : hrvBad ? 'bad' : hrvGood ? 'good' : 'flat',
-      chip: lastG && lastG.hrvStatus ? `HRV ${HRV_LABELS[lastG.hrvStatus] || lastG.hrvStatus}` : '',
-      value: !lastG ? '–' : typeof lastG.hrv === 'number' ? `${lastG.hrv}<small>ms HRV</small>` : `${lastG.restingHr}<small>ud./min</small>`,
-      viz: lastG ? sparkline(numbersOf(vm, U.dayRange(U.addDays(vm.today, -13), vm.today), typeof lastG.hrv === 'number' ? 'hrv' : 'restingHr')) : '',
-      sub: !lastG ? 'przyjdzie z Garmina' : recParts.join(', ') || 'z ostatniej nocy'
-    });
-
     // Mood: the week as faces
     const m = vm.mood;
     const faces = days.map((key) => { const e = vm.byDate.get(key); return e && e.mood ? `<span>${S.MOODS[e.mood].emoji}</span>` : '<i class="gap"></i>'; }).join('');
     tiles.push({
-      detail: 'd-mood', icon: 'i-smile', accent: 'amber', label: 'Samopoczucie, 7 dni',
+      detail: 'd-mood', icon: 'i-smile', accent: 'violet', label: 'Samopoczucie',
       state: !m ? 'none' : m.avg <= 2.5 ? 'bad' : m.avg >= 4 ? 'good' : 'flat',
       chip: '',
       value: m ? `<span class="emoji" aria-hidden="true">${S.MOODS[U.clamp(Math.round(m.avg), 1, 5)].emoji}</span>${U.fmt1(m.avg)}` : '–',
@@ -757,7 +795,7 @@
     const strong = vm.insights.filter((it) => it.strong);
     const ready = vm.insights.filter((it) => it.ready);
     tiles.push({
-      detail: 'd-insights', icon: 'i-insight', accent: 'cyan', label: 'Zależności w danych',
+      detail: 'd-insights', icon: 'i-insight', accent: 'cyan', label: 'Zależności w danych', wide: true,
       state: strong.length ? 'good' : 'flat', chip: strong.length ? 'jest wniosek' : '',
       value: `${strong.length}<small>/${vm.insights.length}</small>`,
       viz: '',
@@ -768,7 +806,7 @@
     const on = vm.badges.filter((x) => x.unlocked).length;
     const next = vm.badges.find((x) => !x.unlocked);
     tiles.push({
-      detail: 'd-badges', icon: 'i-medal', accent: 'lime', label: 'Odznaki',
+      detail: 'd-badges', icon: 'i-medal', accent: 'lime', label: 'Odznaki', wide: true,
       state: 'flat', chip: '',
       value: `${on}<small>/${vm.badges.length}</small>`,
       viz: meter(on / Math.max(1, vm.badges.length)),
@@ -778,7 +816,143 @@
     $('#tiles').innerHTML = tiles.map(tile).join('');
   }
 
-  // The watch card: Garmin's numbers day by day, newest first.
+  // ---------- the Garmin page ----------
+
+  const G_RANGE_KEY = 'dziennik-formy.grange';
+
+  // Change against the previous period of the same length; `better` says which direction is good.
+  function change(now, before, better, fmt, pct) {
+    if (now == null || before == null) return null;
+    const diff = pct ? (before ? ((now - before) / before) * 100 : null) : now - before;
+    if (diff == null) return null;
+    if (Math.abs(diff) < (pct ? 2 : 0.5)) return { text: 'bez zmian', state: 'flat' };
+    return {
+      text: `${diff > 0 ? '▲' : '▼'} ${pct ? `${U.fmtInt(Math.abs(diff))}%` : fmt(Math.abs(diff))}`,
+      state: (diff > 0) === (better === 'up') ? 'good' : 'bad'
+    };
+  }
+
+  function renderGarminPage(vm) {
+    const range = ui.gRange;
+    const days = U.dayRange(U.addDays(vm.today, -(range - 1)), vm.today);
+    const prev = U.dayRange(U.addDays(vm.today, -(2 * range - 1)), U.addDays(vm.today, -range));
+    const avg = (list, key) => mean(numbersOf(vm, list, key));
+    const vals = (key) => numbersOf(vm, days, key);
+    $$('#g-range button').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.range) === range)));
+
+    const withData = days.filter((d) => hasGarmin(vm.byDate.get(d))).length;
+    const last = S.sorted(vm.entries).filter(hasGarmin).pop() || null;
+    $('#g-sync').innerHTML = last
+      ? `// ostatnie dane z zegarka: <b>${esc(U.fmtRelative(last.date, vm.today))}</b> · ${withData} z ${range} dni z danymi · ▲▼ zmiana wobec poprzednich ${range} dni`
+      : '// zegarek jeszcze nic nie przysłał';
+
+    const kpis = [];
+    const stepsNow = avg(days, 'steps');
+    const stepsCh = change(stepsNow, avg(prev, 'steps'), 'up', U.fmtInt, true);
+    const stepVals = vals('steps');
+    kpis.push({
+      icon: 'i-steps', accent: 'lime', label: 'Kroki dziennie',
+      state: stepsNow == null ? 'none' : stepsNow >= STEPS_GOAL ? 'good' : 'flat',
+      chip: stepsCh ? stepsCh.text : '', chipState: stepsCh && stepsCh.state,
+      value: stepsNow != null ? U.fmtInt(stepsNow) : '–',
+      viz: sparkline(stepVals),
+      sub: stepsNow != null ? `cel ${U.fmtInt(STEPS_GOAL)}: ${stepVals.filter((v) => v != null && v >= STEPS_GOAL).length} z ${stepVals.filter((v) => v != null).length} dni` : 'brak kroków'
+    });
+    const sleepNow = avg(days, 'sleep');
+    const sleepCh = change(sleepNow, avg(prev, 'sleep'), 'up', (x) => `${U.fmtHours(x)} h`);
+    const scoreNow = avg(days, 'sleepScore');
+    kpis.push({
+      icon: 'i-moon', accent: 'cyan', label: 'Sen',
+      state: sleepNow == null ? 'none' : sleepNow >= S.SLEEP_GOOD ? 'good' : sleepNow < 6.5 ? 'bad' : 'flat',
+      chip: sleepCh ? sleepCh.text : '', chipState: sleepCh && sleepCh.state,
+      value: sleepNow != null ? `${U.fmt1(sleepNow)}<small>h</small>` : '–',
+      viz: sparkline(vals('sleep')),
+      sub: scoreNow != null ? `ocena snu średnio ${U.fmtInt(scoreNow)}/100` : 'bez oceny snu'
+    });
+    const hrNow = avg(days, 'restingHr');
+    const hrCh = change(hrNow, avg(prev, 'restingHr'), 'down', (x) => U.fmtInt(x));
+    const hrVals = vals('restingHr').filter((v) => v != null);
+    kpis.push({
+      icon: 'i-heart', accent: 'pink', label: 'Tętno spocz.',
+      state: hrNow == null ? 'none' : hrCh ? hrCh.state : 'flat',
+      chip: hrCh ? hrCh.text : '', chipState: hrCh && hrCh.state,
+      value: hrNow != null ? `${U.fmtInt(hrNow)}<small>ud./min</small>` : '–',
+      viz: sparkline(vals('restingHr')),
+      sub: hrVals.length ? `najniżej ${Math.min(...hrVals)}, najwyżej ${Math.max(...hrVals)}` : 'brak tętna'
+    });
+    const hrvNow = avg(days, 'hrv');
+    const hrvCh = change(hrvNow, avg(prev, 'hrv'), 'up', (x) => U.fmtInt(x));
+    const lastHrv = S.sorted(vm.entries).filter((e) => e.hrvStatus).pop();
+    kpis.push({
+      icon: 'i-insight', accent: 'violet', label: 'HRV nocą',
+      state: hrvNow == null ? 'none' : hrvCh ? hrvCh.state : 'flat',
+      chip: hrvCh ? hrvCh.text : '', chipState: hrvCh && hrvCh.state,
+      value: hrvNow != null ? `${U.fmtInt(hrvNow)}<small>ms</small>` : '–',
+      viz: sparkline(vals('hrv')),
+      sub: lastHrv ? `ostatni status: ${HRV_LABELS[lastHrv.hrvStatus]}` : 'bez statusu HRV'
+    });
+    const bbHi = avg(days, 'bodyBatteryHigh');
+    const bbLo = avg(days, 'bodyBatteryLow');
+    const bbCh = change(bbHi, avg(prev, 'bodyBatteryHigh'), 'up', (x) => U.fmtInt(x));
+    kpis.push({
+      icon: 'i-battery', accent: 'cyan', label: 'Body Battery',
+      state: bbHi == null ? 'none' : bbHi >= 75 ? 'good' : bbHi < 50 ? 'bad' : 'flat',
+      chip: bbCh ? bbCh.text : '', chipState: bbCh && bbCh.state,
+      value: bbHi != null ? `${U.fmtInt(bbHi)}<small>/ ${bbLo != null ? U.fmtInt(bbLo) : '–'}</small>` : '–',
+      viz: bbHi != null ? meter(bbHi / 100) : '',
+      sub: 'średnie maksimum i minimum dnia'
+    });
+    const stressNow = avg(days, 'stress');
+    const stressCh = change(stressNow, avg(prev, 'stress'), 'down', (x) => U.fmtInt(x));
+    kpis.push({
+      icon: 'i-bolt', accent: 'amber', label: 'Stres',
+      state: stressNow == null ? 'none' : stressNow > 50 ? 'bad' : stressNow < 26 ? 'good' : 'flat',
+      chip: stressCh ? stressCh.text : '', chipState: stressCh && stressCh.state,
+      value: stressNow != null ? `${U.fmtInt(stressNow)}<small>/100</small>` : '–',
+      viz: sparkline(vals('stress')),
+      sub: stressNow != null ? `poziom: ${STRESS_LEVEL(stressNow)}` : 'brak stresu'
+    });
+    const acts = days.filter((day) => { const e = vm.byDate.get(day); return e && e.activity; }).reverse();
+    kpis.push({
+      icon: 'i-flame', accent: 'amber', label: 'Aktywności z zegarka',
+      state: acts.length ? 'good' : 'none', chip: '',
+      value: `${acts.length}`,
+      viz: '',
+      sub: acts.length ? `${U.plural(acts.length, 'dzień', 'dni', 'dni')} z treningiem nagranym w zegarku` : 'nic nie nagrane w tym okresie'
+    });
+    const vo2 = S.sorted(vm.entries).filter((e) => typeof e.vo2max === 'number').pop();
+    kpis.push(vo2
+      ? { icon: 'i-heart', accent: 'lime', label: 'VO2max', state: 'flat', chip: '', value: U.fmt1(vo2.vo2max), viz: '', sub: `pomiar ${U.fmtRelative(vo2.date, vm.today)}` }
+      : { icon: 'i-watch', accent: 'lime', label: 'Dni z danymi', state: withData ? 'flat' : 'none', chip: '', value: `${withData}<small>/${range}</small>`, viz: meter(withData / range), sub: 'dni, w które zegarek coś przysłał' });
+    $('#g-kpis').innerHTML = kpis.map(kpi).join('');
+
+    const note = (id, v, text) => { $(id).textContent = v != null ? text : ''; };
+    note('#g-steps-note', stepsNow, `średnio ${U.fmtInt(stepsNow || 0)}`);
+    note('#g-sleep-note', sleepNow, `średnio ${U.fmtHours(sleepNow || 0)} h`);
+    note('#g-heart-note', hrvNow != null ? hrvNow : hrNow, [hrvNow != null ? `HRV ${U.fmtInt(hrvNow)} ms` : '', hrNow != null ? `tętno ${U.fmtInt(hrNow)}` : ''].filter(Boolean).join(' · '));
+    note('#g-battery-note', bbHi, `maks. ${U.fmtInt(bbHi || 0)} · stres ${stressNow != null ? U.fmtInt(stressNow) : '–'}`);
+
+    $('#g-acts-note').textContent = `ostatnie ${range} dni`;
+    $('#g-acts').innerHTML = acts.length
+      ? acts.slice(0, 14).map((day) => {
+        const e = vm.byDate.get(day);
+        const parts = String(e.activity).split(/;\s*/).filter(Boolean);
+        return `<li><span class="g-act-day">${esc(U.fmtDay(day))}</span><span class="g-act-items">${parts.map((x) => `<span class="g-act">${esc(x)}</span>`).join('')}</span></li>`;
+      }).join('')
+      : '<li class="g-act-empty">Brak aktywności nagranych zegarkiem w tym okresie. Rower, bieg czy siłownia nagrane w zegarku pojawią się tutaj same.</li>';
+
+    renderGarminDetail(vm);
+  }
+
+  function drawGarminCharts(vm) {
+    if (!vm || document.body.dataset.tab !== 'garmin' || !vm.entries.length || !DF.charts.setup()) return;
+    DF.charts.steps($('#g-chart-steps'), vm, ui.gRange, STEPS_GOAL);
+    DF.charts.sleepScored($('#g-chart-sleep'), vm, ui.gRange);
+    DF.charts.heart($('#g-chart-heart'), vm, ui.gRange);
+    DF.charts.battery($('#g-chart-battery'), vm, ui.gRange);
+  }
+
+  // The Garmin page's table: the last 14 days, newest first.
   function renderGarminDetail(vm) {
     const days = U.dayRange(U.addDays(vm.today, -13), vm.today).reverse();
     const cell = (v) => (v == null || v === '' ? '<td class="is-none">–</td>' : `<td>${esc(String(v))}</td>`);
@@ -786,15 +960,17 @@
       const e = vm.byDate.get(key) || {};
       const num = (k, fmt = (x) => x) => (typeof e[k] === 'number' ? fmt(e[k]) : null);
       const bb = typeof e.bodyBatteryHigh === 'number' || typeof e.bodyBatteryLow === 'number'
-        ? `${typeof e.bodyBatteryHigh === 'number' ? e.bodyBatteryHigh : '–'}→${typeof e.bodyBatteryLow === 'number' ? e.bodyBatteryLow : '–'}` : null;
-      return `<tr><th scope="row">${esc(U.fmtShort(key))}</th>${cell(num('steps', U.fmtInt))}${cell(num('restingHr'))}${cell(num('hrv'))}${cell(num('stress'))}${cell(bb)}</tr>`;
+        ? `${typeof e.bodyBatteryHigh === 'number' ? e.bodyBatteryHigh : '–'} → ${typeof e.bodyBatteryLow === 'number' ? e.bodyBatteryLow : '–'}` : null;
+      return `<tr><th scope="row">${esc(U.fmtDay(key))}</th>${cell(num('sleep', (x) => `${U.fmtHours(x)} h`))}${cell(num('sleepScore'))}` +
+        `${cell(num('steps', U.fmtInt))}${cell(num('restingHr'))}${cell(num('hrv'))}${cell(num('stress'))}${cell(bb)}</tr>`;
     }).join('');
     $('#garmin-table').innerHTML =
-      '<thead><tr><th scope="col">Dzień</th><th scope="col">Kroki</th><th scope="col">Tętno spocz.</th><th scope="col">HRV (ms)</th><th scope="col">Stres</th><th scope="col">Body Battery</th></tr></thead>' +
+      '<thead><tr><th scope="col">Dzień</th><th scope="col">Sen</th><th scope="col">Ocena</th><th scope="col">Kroki</th>' +
+      '<th scope="col">Tętno</th><th scope="col">HRV</th><th scope="col">Stres</th><th scope="col">Body Battery</th></tr></thead>' +
       `<tbody>${rows}</tbody>`;
     $('#garmin-caption').textContent = garminActive(vm)
-      ? 'Dane przychodzą z Garmina kilka razy dziennie. Sen, ocena snu, waga i trening trafiają do wpisu dnia.'
-      : 'Garmin jeszcze niepodłączony. Po podłączeniu tabela wypełni się sama.';
+      ? 'Sen, ocena snu i waga trafiają też do wpisu dnia, chyba że wpisałeś je ręcznie: ręczne zawsze wygrywa.'
+      : 'Brak danych z zegarka z ostatnich dwóch tygodni.';
   }
 
   // The mood card: the last 14 days, newest first.
@@ -1104,7 +1280,7 @@
   }
 
   const TAB_KEY = 'dziennik-formy.tab';
-  const TABS = ['przeglad', 'tygodnie', 'dziennik', 'silownia'];
+  const TABS = ['przeglad', 'tygodnie', 'dziennik', 'silownia', 'garmin'];
 
   function setTab(name, scroll) {
     const tab = TABS.includes(name) ? name : 'przeglad';
@@ -1112,6 +1288,7 @@
     $$('#tabs [role="tab"]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
     try { localStorage.setItem(TAB_KEY, tab); } catch (_) { /* ignore */ }
     if (scroll) window.scrollTo({ top: 0, behavior: 'instant' });
+    if (tab === 'garmin') drawGarminCharts(ui.vm);
   }
 
   // Charts are drawn when their card opens, not on every update: closed cards cost nothing.
@@ -2039,8 +2216,24 @@
     // the dashboard cards: anything with data-detail opens its detail card
     $('#dash').addEventListener('click', (ev) => {
       const t = ev.target.closest('[data-detail]');
-      if (t) openDetail(t.dataset.detail);
+      if (!t) return;
+      if (t.dataset.detail.startsWith('tab:')) setTab(t.dataset.detail.slice(4), true);
+      else openDetail(t.dataset.detail);
     });
+    $('#g-range').addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-range]');
+      if (!b || !ui.vm) return;
+      ui.gRange = Number(b.dataset.range);
+      try { localStorage.setItem(G_RANGE_KEY, String(ui.gRange)); } catch (_) { /* ignore */ }
+      renderGarminPage(ui.vm);
+      drawGarminCharts(ui.vm);
+    });
+    // a button inside a card that opens another card
+    $$('[data-open]').forEach((b) => b.addEventListener('click', () => {
+      const from = b.closest('dialog');
+      if (from) from.close();
+      openDetail(b.dataset.open);
+    }));
     $('#act-metric').addEventListener('change', (ev) => {
       ui.metric = METRICS[ev.target.value] ? ev.target.value : 'kcal';
       try { localStorage.setItem(METRIC_KEY, ui.metric); } catch (_) { /* ignore */ }
@@ -2202,6 +2395,8 @@
         document.body.classList.add('no-fx');
         $('#btn-fx').setAttribute('aria-pressed', 'false');
       }
+      const gRange = Number(localStorage.getItem(G_RANGE_KEY));
+      if ([7, 30, 90].includes(gRange)) ui.gRange = gRange;
       const metric = localStorage.getItem(METRIC_KEY);
       if (metric && METRICS[metric]) ui.metric = metric;
     } catch (_) { /* ignore */ }

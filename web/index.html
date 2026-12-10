@@ -46,6 +46,9 @@
     <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M4 7l6.5 6.5 3.5-3.5L20 16M20 10.5V16h-5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-watch" viewBox="0 0 24 24"><path d="M9 2.5h6l.8 3.5H8.2zM9 21.5h6l.8-3.5H8.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><rect x="6" y="6" width="12" height="12" rx="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 9.5V12l1.8 1.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-battery" viewBox="0 0 24 24"><rect x="3" y="7" width="16" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M21.5 10.5v3M7 10.5v3M10.5 10.5v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5.5 13.5H12l-1 7.5 7.5-10.5H12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
     <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </svg>
 
@@ -72,6 +75,7 @@
           <button type="button" role="tab" id="tab-tygodnie" data-tab="tygodnie" aria-selected="false"><svg aria-hidden="true"><use href="#i-weeks"/></svg><span>Tygodnie</span></button>
           <button type="button" role="tab" id="tab-dziennik" data-tab="dziennik" aria-selected="false"><svg aria-hidden="true"><use href="#i-log"/></svg><span>Dziennik</span></button>
           <button type="button" role="tab" id="tab-silownia" data-tab="silownia" aria-selected="false"><svg aria-hidden="true"><use href="#i-dumbbell"/></svg><span>Siłownia</span></button>
+          <button type="button" role="tab" id="tab-garmin" data-tab="garmin" aria-selected="false"><svg aria-hidden="true"><use href="#i-watch"/></svg><span>Garmin</span></button>
         </div>
       </nav>
 
@@ -176,9 +180,12 @@
               <svg aria-hidden="true"><use href="#i-weeks"/></svg>
               <select id="act-metric" aria-label="Co pokazać na słupkach">
                 <option value="kcal">Kalorie</option>
-                <option value="protein">Białko</option>
                 <option value="sleep">Sen</option>
                 <option value="steps">Kroki</option>
+                <option value="restingHr">Tętno spocz.</option>
+                <option value="hrv">HRV</option>
+                <option value="bodyBatteryHigh">Body Battery</option>
+                <option value="stress">Stres</option>
               </select>
               <svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg>
             </label>
@@ -249,6 +256,7 @@
         <section class="block" aria-labelledby="h-kcal">
           <div class="block-head">
             <h2 id="h-kcal">Kalorie</h2>
+            <button type="button" class="mini-btn" data-open="d-macro">Makro<svg aria-hidden="true"><use href="#i-arrow-r"/></svg></button>
           </div>
           <div class="legend" aria-hidden="true">
             <span class="lg"><i class="sw sw-bar" style="--c: var(--plate-green)"></i>w celu</span>
@@ -348,21 +356,6 @@
           <p class="caption" id="badge-caption" aria-live="polite"></p>
         </section>
       </dialog>
-      <dialog class="detail" id="d-garmin" aria-labelledby="h-garmin">
-        <button type="button" class="icon-btn detail-close" data-close aria-label="Zamknij">
-          <svg aria-hidden="true"><use href="#i-close"/></svg>
-        </button>
-        <section class="block" aria-labelledby="h-garmin">
-          <div class="block-head">
-            <h2 id="h-garmin">Z zegarka</h2>
-            <p class="block-note">ostatnie 14 dni</p>
-          </div>
-          <div class="table-scroll">
-            <table class="gtable" id="garmin-table"></table>
-          </div>
-          <p class="caption" id="garmin-caption"></p>
-        </section>
-      </dialog>
       <dialog class="detail" id="d-exercise" aria-labelledby="h-exercise">
         <button type="button" class="icon-btn detail-close" data-close aria-label="Zamknij">
           <svg aria-hidden="true"><use href="#i-close"/></svg>
@@ -436,6 +429,88 @@
             <h3 class="gym-sub">Ćwiczenia</h3>
             <ul class="ex-list" id="ex-list"></ul>
           </div>
+        </div>
+      </section>
+
+      <section class="garmin" id="garmin" data-panel="garmin" aria-labelledby="h-garmin-page" hidden>
+        <div class="card g-head">
+          <div class="card-head">
+            <div>
+              <p class="eyebrow">// z zegarka</p>
+              <h2 id="h-garmin-page">Garmin</h2>
+            </div>
+            <div class="seg-group" id="g-range" role="group" aria-label="Zakres">
+              <button type="button" data-range="7" aria-pressed="false">7 dni</button>
+              <button type="button" data-range="30" aria-pressed="true">30 dni</button>
+              <button type="button" data-range="90" aria-pressed="false">90 dni</button>
+            </div>
+          </div>
+          <p class="g-sync" id="g-sync"></p>
+        </div>
+
+        <div class="g-kpis" id="g-kpis"></div>
+
+        <div class="g-charts">
+          <section class="card g-chart" aria-labelledby="h-g-steps">
+            <div class="card-head"><h3 id="h-g-steps">Kroki</h3><p class="block-note" id="g-steps-note"></p></div>
+            <div class="legend" aria-hidden="true">
+              <span class="lg"><i class="sw sw-bar" style="--c: var(--lime)"></i>cel osiągnięty</span>
+              <span class="lg"><i class="sw sw-bar" style="--c: var(--cyan)"></i>poniżej celu</span>
+              <span class="lg"><i class="sw sw-dash" style="--c: var(--ink-2)"></i>cel</span>
+            </div>
+            <div class="chart-box is-mid">
+              <canvas id="g-chart-steps" role="img" aria-label="Kroki dziennie"></canvas>
+              <p class="chart-empty" hidden>Brak kroków w tym okresie.</p>
+            </div>
+          </section>
+          <section class="card g-chart" aria-labelledby="h-g-sleep">
+            <div class="card-head"><h3 id="h-g-sleep">Sen</h3><p class="block-note" id="g-sleep-note"></p></div>
+            <div class="legend" aria-hidden="true">
+              <span class="lg"><i class="sw sw-bar" style="--c: var(--plate-blue)"></i>7 h i więcej</span>
+              <span class="lg"><i class="sw sw-bar" style="--c: var(--steel)"></i>krócej</span>
+              <span class="lg"><i class="sw sw-line" style="--c: var(--violet)"></i>ocena snu</span>
+            </div>
+            <div class="chart-box is-mid">
+              <canvas id="g-chart-sleep" role="img" aria-label="Godziny snu i ocena snu"></canvas>
+              <p class="chart-empty" hidden>Brak snu w tym okresie.</p>
+            </div>
+          </section>
+          <section class="card g-chart" aria-labelledby="h-g-heart">
+            <div class="card-head"><h3 id="h-g-heart">HRV i tętno spoczynkowe</h3><p class="block-note" id="g-heart-note"></p></div>
+            <div class="legend" aria-hidden="true">
+              <span class="lg"><i class="sw sw-line" style="--c: var(--lime)"></i>HRV (ms)</span>
+              <span class="lg"><i class="sw sw-line" style="--c: var(--pink)"></i>tętno spoczynkowe (ud./min)</span>
+            </div>
+            <div class="chart-box is-mid">
+              <canvas id="g-chart-heart" role="img" aria-label="HRV i tętno spoczynkowe"></canvas>
+              <p class="chart-empty" hidden>Brak HRV i tętna w tym okresie.</p>
+            </div>
+          </section>
+          <section class="card g-chart" aria-labelledby="h-g-battery">
+            <div class="card-head"><h3 id="h-g-battery">Body Battery i stres</h3><p class="block-note" id="g-battery-note"></p></div>
+            <div class="legend" aria-hidden="true">
+              <span class="lg"><i class="sw sw-bar" style="--c: var(--cyan)"></i>Body Battery: od minimum do maksimum</span>
+              <span class="lg"><i class="sw sw-line" style="--c: var(--amber)"></i>średni stres</span>
+            </div>
+            <div class="chart-box is-mid">
+              <canvas id="g-chart-battery" role="img" aria-label="Body Battery i stres"></canvas>
+              <p class="chart-empty" hidden>Brak Body Battery w tym okresie.</p>
+            </div>
+          </section>
+        </div>
+
+        <div class="g-bottom">
+          <section class="card g-acts" aria-labelledby="h-g-acts">
+            <div class="card-head"><h3 id="h-g-acts">Aktywności</h3><p class="block-note" id="g-acts-note"></p></div>
+            <ul class="g-act-list" id="g-acts"></ul>
+          </section>
+          <section class="card g-days" aria-labelledby="h-g-days">
+            <div class="card-head"><h3 id="h-g-days">Dzień po dniu</h3><p class="block-note">ostatnie 14 dni</p></div>
+            <div class="table-scroll">
+              <table class="gtable" id="garmin-table"></table>
+            </div>
+            <p class="caption" id="garmin-caption"></p>
+          </section>
         </div>
       </section>
     </main>

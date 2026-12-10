@@ -49,8 +49,12 @@
     <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </svg>
 
-  <!-- The neon haze behind the glass. One fixed layer that never repaints while scrolling. -->
-  <div class="bg" aria-hidden="true"></div>
+  <!-- Night city in the rain, behind the glass. The picture is painted once; the rain and the
+       neon only move on the graphics card (transform and opacity), so scrolling stays smooth. -->
+  <div class="bg" aria-hidden="true">
+    <i class="buzz"></i>
+    <i class="rain"></i>
+  </div>
 
   <header class="topbar">
     <div class="topbar-in">
@@ -696,6 +700,14 @@
             <button type="submit" class="btn btn-primary" id="btn-save-goals">Zapisz cele</button>
           </div>
         </form>
+      </section>
+
+      <section class="settings-group" aria-labelledby="h-look">
+        <h3 id="h-look">Wygląd</h3>
+        <p class="hint">Deszcz i migające neony w tle. Wyłącz, jeśli telefon się grzeje albo wolisz spokojne tło.</p>
+        <div class="row-actions">
+          <button type="button" class="chip" id="btn-fx" aria-pressed="true">Deszcz i neony</button>
+        </div>
       </section>
 
       <section class="settings-group" aria-labelledby="h-demo">

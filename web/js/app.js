@@ -16,6 +16,7 @@
   const SEEN_PREFIX = 'dziennik-formy.seen:';
   const RANGE_KEY = 'dziennik-formy.range';
   const METRIC_KEY = 'dziennik-formy.metric';
+  const FX_KEY = 'dziennik-formy.fx'; // 'off' turns the rain and the neon off
   const HEAT_WEEKS = 20;
 
   const ui = {
@@ -2029,6 +2030,11 @@
     });
     $('#q-more').addEventListener('click', () => openEntry());
     $('#btn-home').addEventListener('click', () => setTab('przeglad', true));
+    $('#btn-fx').addEventListener('click', () => {
+      const on = document.body.classList.toggle('no-fx') === false;
+      $('#btn-fx').setAttribute('aria-pressed', String(on));
+      try { localStorage.setItem(FX_KEY, on ? 'on' : 'off'); } catch (_) { /* ignore */ }
+    });
 
     // the dashboard cards: anything with data-detail opens its detail card
     $('#dash').addEventListener('click', (ev) => {
@@ -2192,6 +2198,10 @@
       if (saved === 30 || saved === 90 || saved === 'all') ui.range = saved;
     } catch (_) { /* ignore */ }
     try {
+      if (localStorage.getItem(FX_KEY) === 'off') {
+        document.body.classList.add('no-fx');
+        $('#btn-fx').setAttribute('aria-pressed', 'false');
+      }
       const metric = localStorage.getItem(METRIC_KEY);
       if (metric && METRICS[metric]) ui.metric = metric;
     } catch (_) { /* ignore */ }

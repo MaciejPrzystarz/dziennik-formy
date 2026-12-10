@@ -5,8 +5,8 @@
 
 :root {
   color-scheme: dark;
-  --bg: #07080a;
-  --panel: rgba(16, 18, 22, 0.64);
+  --bg: #04050b;
+  --panel: rgba(9, 10, 21, 0.68);
   --panel-solid: #0f1115;
   --inner: rgba(255, 255, 255, 0.03);
   --inner-2: rgba(255, 255, 255, 0.06);
@@ -86,32 +86,58 @@ small { font-size: 0.8em; }
 
 :focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
 
-/* ---------- the haze ---------- */
+/* ---------- the night city behind the glass ---------- */
 
 .bg {
   position: fixed;
   inset: 0;
   z-index: -1;
+  overflow: hidden;
   pointer-events: none;
-  background:
-    radial-gradient(36% 44% at 6% 4%, rgba(190, 236, 52, 0.17), transparent 72%),
-    radial-gradient(30% 38% at 34% 30%, rgba(61, 226, 233, 0.07), transparent 72%),
-    radial-gradient(42% 52% at 52% 58%, rgba(40, 104, 255, 0.13), transparent 72%),
-    radial-gradient(44% 54% at 100% 96%, rgba(255, 122, 26, 0.21), transparent 72%),
-    radial-gradient(34% 42% at 24% 104%, rgba(255, 77, 126, 0.15), transparent 72%),
-    radial-gradient(26% 32% at 86% 6%, rgba(155, 123, 255, 0.08), transparent 72%),
-    var(--bg);
+  background: #04050b url(../img/night-city.webp) 50% 100% / cover no-repeat;
   transform: translateZ(0);
 }
-/* Grain and faint scanlines, painted once with the haze. */
-.bg::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 4px),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+@media (max-aspect-ratio: 4/5) {
+  .bg { background-image: url(../img/night-city-tall.webp); }
 }
+/* The picture already carries the shading and the drops on the glass, so this is one static layer. */
+
+/* Rain: a tile of streaks that slides down by exactly one tile, slanted by the wind.
+   skewX tilts the streaks and their path together, so the drops fall along their own lines. */
+.rain {
+  position: absolute;
+  top: -768px;
+  left: -14%;
+  right: -14%;
+  bottom: 0;
+  background: url(../img/rain.svg) 0 0 / 384px 768px repeat;
+  will-change: transform;
+  animation: rain 0.7s linear infinite;
+}
+@keyframes rain {
+  from { transform: skewX(-7deg) translate3d(0, 0, 0); }
+  to { transform: skewX(-7deg) translate3d(0, 768px, 0); }
+}
+
+/* A neon sign buzzing somewhere off screen. */
+.buzz {
+  position: absolute;
+  right: -14vmax;
+  top: 10%;
+  width: 42vmax;
+  height: 42vmax;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 47, 142, 0.28), rgba(255, 47, 142, 0) 72%);
+  will-change: opacity;
+  animation: buzz 9s linear infinite;
+}
+@keyframes buzz {
+  0%, 58%, 60.5%, 62.5%, 86%, 88%, 100% { opacity: 1; }
+  59.5% { opacity: 0.25; }
+  61.5% { opacity: 0.55; }
+  87% { opacity: 0.4; }
+}
+body.no-fx .rain, body.no-fx .buzz { display: none; }
 
 /* ---------- top bar ---------- */
 
@@ -120,7 +146,7 @@ small { font-size: 0.8em; }
   top: 0;
   z-index: 30;
   padding: 14px calc(20px + env(safe-area-inset-right)) 18px calc(20px + env(safe-area-inset-left));
-  background: linear-gradient(to bottom, rgba(7, 8, 10, 0.94) 55%, rgba(7, 8, 10, 0));
+  background: linear-gradient(to bottom, rgba(3, 4, 10, 0.9) 50%, rgba(3, 4, 10, 0));
 }
 .topbar-in {
   display: grid;
@@ -132,7 +158,7 @@ small { font-size: 0.8em; }
   padding: 7px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgba(14, 15, 19, 0.92);
+  background: rgba(9, 10, 20, 0.9);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 14px 30px -18px rgba(0, 0, 0, 0.9);
 }
 
@@ -266,6 +292,7 @@ small { font-size: 0.8em; }
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background:
+    linear-gradient(90deg, rgba(255, 79, 163, 0) 6%, rgba(255, 79, 163, 0.4) 32%, rgba(61, 226, 233, 0.4) 68%, rgba(61, 226, 233, 0) 94%) 0 0 / 100% 1px no-repeat,
     linear-gradient(165deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.012) 38%, rgba(255, 255, 255, 0) 70%),
     var(--panel);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 48px -32px rgba(0, 0, 0, 0.9);
@@ -311,6 +338,7 @@ button.pill-chip:hover, .select-chip:hover { color: var(--text); background: rgb
 
 .big-row { display: flex; align-items: center; gap: 12px; margin: 16px 0 18px; }
 .big {
+  text-shadow: 0 0 24px rgba(220, 230, 255, 0.22);
   font-weight: 500;
   font-size: 46px;
   line-height: 1;
@@ -1663,5 +1691,6 @@ body[data-tab="silownia"] [data-panel]:not([data-panel="silownia"]) { display: n
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  .rain, .buzz { animation: none !important; }
 }

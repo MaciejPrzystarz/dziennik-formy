@@ -12,9 +12,10 @@
   const esc = U.escapeHtml;
 
   const WEEKDAYS_LONG = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
-  const TRAINING_COLORS = ['blue', 'red', 'yellow', 'green', 'steel', 'white'];
+  const TRAINING_COLORS = ['lime', 'cyan', 'amber', 'pink', 'violet', 'white'];
   const SEEN_PREFIX = 'dziennik-formy.seen:';
   const RANGE_KEY = 'dziennik-formy.range';
+  const METRIC_KEY = 'dziennik-formy.metric';
   const HEAT_WEEKS = 20;
 
   const ui = {
@@ -29,6 +30,10 @@
     deleteArmed: false,
     deleteTimer: 0,
     sessionLimit: 8,
+    metric: 'kcal', // what the activity pills show
+    pick: null, // the day picked on the activity pills
+    pickManual: false, // true once a pill was tapped; otherwise the pick follows the data
+    sessPage: 0, // page of the trainings card, 0 = newest
     gym: { editDate: null, touched: false, prefill: null, armed: false, timer: 0 },
     quickDirty: false // the quick form on the today card has typing that isn't saved yet
   };
@@ -62,6 +67,7 @@
       badges: S.badges(entries, settings, today, prog),
       insights: S.insights(entries, today),
       byDate: new Map(entries.map((e) => [e.date, e])),
+      ma: S.movingAverage(entries),
       coach: S.coachMessage({ settings, entries, today, prog, mood, slopeDay, kcal, week, streak, planDiff, sleep, macros })
     };
   }
@@ -130,9 +136,9 @@
     renderChrome(vm);
     renderPlatform(vm, anim);
     const has = vm.entries.length > 0;
-    renderHero(vm);
+    $('#empty').hidden = has;
     $('#tabs').hidden = !has;
-    $('#today').hidden = !has;
+    $('#dash').hidden = !has;
     $('#tiles').hidden = !has;
     $('#weeks').hidden = !has;
     $('#logbook').hidden = !has;
@@ -141,10 +147,14 @@
       setTab('przeglad');
       return;
     }
+    renderProgress(vm);
     renderToday(vm);
+    renderActivity(vm);
+    renderSessionsCard(vm);
     renderTiles(vm);
     renderGarminDetail(vm);
     renderMoodDetail(vm);
+    renderMacroNote(vm);
     renderCharts(vm);
     renderWeeks(vm);
     renderHeatmap(vm);
@@ -158,7 +168,7 @@
     const n = vm.streak.current;
     const streak = $('#streak');
     streak.hidden = n < 2;
-    streak.textContent = `🔥 ${n} ${n === 1 ? 'dzień' : 'dni'}`;
+    streak.textContent = `🔥 seria ${n} ${n === 1 ? 'dzień' : 'dni'}`;
     streak.title = `Dni z wpisem bez przerwy. Rekord: ${vm.streak.best}.`;
     $('#fab').hidden = !store.canWrite(); // also on an empty diary: adding is the point of the page
     $('#btn-refresh').hidden = store.state.mode === 'demo';
@@ -204,42 +214,30 @@
     btn.onclick = action;
   }
 
+  // The top bar and the HUD line under it; the barbell in the weight card.
   function renderPlatform(vm, anim) {
     const s = vm.settings;
     const has = vm.entries.length > 0;
-    $('#hello').textContent = s.name ? `Cześć, ${s.name}.` : 'Cześć.';
+    $('#hello').textContent = s.name || 'Ustawienia';
+    $('#avatar').textContent = (s.name || '').trim().charAt(0).toUpperCase() || '·';
+    $('#btn-settings').setAttribute('aria-label', s.name ? `Ustawienia (${s.name})` : 'Ustawienia');
 
-    const date = `${capitalize(WEEKDAYS_LONG[U.weekdayIndex(vm.today)])}, ${U.fmtLong(vm.today, false)}.`;
+    const d = U.fromKey(vm.today);
+    const parts = [
+      `<b>${esc(WEEKDAYS_LONG[U.weekdayIndex(vm.today)])} ${d.getDate()}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}</b>`,
+      `tydzień ${esc(U.fmtRange(vm.week.start, vm.week.end))}`
+    ];
     const todays = vm.byDate.get(vm.today);
-    let status = '';
-    if (has) status = todays ? `Dzisiejszy wpis zapisany: ${entrySummary(todays)}.` : 'Dzisiejszy wpis czeka.';
-    $('#today-line').textContent = status ? `${date} ${status}` : date;
+    if (has) parts.push(todays ? '<span class="ok">● dziś zapisane</span>' : '<span class="wait">● dzisiejszy wpis czeka</span>');
+    const line = $('#today-line');
+    line.innerHTML = `// ${parts.join(' · ')}`;
+    line.title = has && todays ? `Dziś: ${entrySummary(todays)}` : '';
 
     DF.barbell.render($('#barbell'), vm.pl, anim);
     $('#barbell-caption').textContent = barbellCaption(vm);
 
-    const showReadout = vm.prog.trend != null && vm.latest;
-    $('#readout').hidden = !showReadout;
-    if (showReadout) {
-      $('#trend-weight').innerHTML = `${esc(U.fmt1(vm.prog.trend))}<span class="unit">kg</span>`;
-      $('#trend-sub').textContent =
-        `średnia z 7 dni, ostatni pomiar ${U.fmtWeight(vm.latest.weight)} kg (${U.fmtRelative(vm.latest.date, vm.today)})`;
-      $('#facts').innerHTML = facts(vm)
-        .map(([dt, dd, sub]) => `<div><dt>${esc(dt)}</dt><dd>${esc(dd)}</dd><dd class="sub">${esc(sub)}</dd></div>`)
-        .join('');
-    }
-
-    const empty = $('#empty-actions');
-    empty.hidden = has;
-    if (!has) {
-      const first = $('#btn-first');
-      first.textContent = 'Dodaj pierwszy wpis';
-      first.onclick = () => openEntry();
-    }
-
-    const coach = $('#coach');
-    coach.hidden = false;
-    coach.textContent = vm.coach;
+    if (!has) $('#btn-first').onclick = () => openEntry();
+    $('#coach').textContent = vm.coach;
   }
 
   function barbellCaption(vm) {
@@ -253,35 +251,7 @@
     return `${first} Założone ${pl.full} z ${pl.count}, następny za ${U.fmt1(toNext)} kg.`;
   }
 
-  function facts(vm) {
-    const s = vm.settings;
-    const out = [
-      ['Zrzucone', `${U.fmt1(Math.max(0, vm.prog.lost))} kg`, `od ${U.fmtWeight(s.startWeight)} kg`],
-      ['Zostało', `${U.fmt1(vm.prog.left)} kg`, `do ${U.fmtWeight(s.targetWeight)} kg`]
-    ];
-    const d = vm.planDiff;
-    const planText = Math.abs(d) < 0.1 ? 'równo z planem' : d < 0 ? `${U.fmt1(-d)} kg przed planem` : `${U.fmt1(d)} kg za planem`;
-    const planDay = vm.latest.date === vm.today ? 'dziś' : U.fmtShort(vm.latest.date);
-    out.push(['Plan', planText, `plan na ${planDay}: ${U.fmt1(vm.plan)} kg`]);
-
-    let eta = 'brak';
-    let etaSub = 'za mało pomiarów z 3 tygodni';
-    if (vm.prog.trend <= s.targetWeight) {
-      eta = 'cel osiągnięty';
-      etaSub = `średnia poniżej ${U.fmtWeight(s.targetWeight)} kg`;
-    } else if (vm.eta) {
-      eta = U.fmtLong(vm.eta);
-      etaSub = vm.eta > s.targetDate
-        ? `${U.fmtWeight(s.targetWeight)} kg, po terminie ${U.fmtLong(s.targetDate)}`
-        : `${U.fmtWeight(s.targetWeight)} kg przy obecnym tempie`;
-    } else if (vm.slopeDay != null) {
-      etaSub = 'średnia z 3 tygodni nie spada';
-    }
-    out.push(['Prognoza', eta, etaSub]);
-    return out;
-  }
-
-  // ---------- overview: hero, today card, tiles ----------
+  // ---------- overview: the four cards and the tiles ----------
 
   // Garmin's own numbers. Once any of them shows up in the last two weeks, the app treats weight,
   // sleep and training as "comes by itself" and asks only for what a watch can't know.
@@ -296,92 +266,113 @@
   const last7 = (vm) => U.dayRange(U.addDays(vm.today, -6), vm.today);
   const numbersOf = (vm, days, key) => days.map((d) => { const e = vm.byDate.get(d); return e && typeof e[key] === 'number' ? e[key] : null; });
   const mean = (xs) => { const v = xs.filter((x) => x != null); return v.length ? v.reduce((p, c) => p + c, 0) / v.length : null; };
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const kgText = (n) => U.fmtWeight(n).replace(/,0$/, ''); // "78" rather than "78,0" for goals
+  const dayMonth = (key) => { const d = U.fromKey(key); return `${d.getDate()}.${pad2(d.getMonth() + 1)}`; };
 
-  // The coral card: the week as a ring (trainings done out of the weekly goal) and where the goal stands.
-  function renderHero(vm) {
-    const s = vm.settings;
-    const has = vm.entries.length > 0;
+  // The week in one sentence: trainings left, or days with an entry when there is no training goal.
+  function weekTitle(vm) {
+    const goal = vm.settings.weeklyTrainings;
     const done = vm.week.trainings.length;
-    const goal = s.weeklyTrainings;
     const left = goal - done;
     const logged = U.dayRange(vm.week.start, vm.week.end).filter((d) => vm.byDate.has(d)).length;
-
-    $('#hero-kicker').textContent = has ? `Tydzień ${U.fmtRange(vm.week.start, vm.week.end)}` : '';
-    $('#hero-title').textContent = !has
-      ? 'Pusty dziennik. Zacznij od dzisiejszego dnia.'
-      : goal === 0 ? `W tym tygodniu ${logged} ${U.plural(logged, 'dzień', 'dni', 'dni')} z wpisem`
-        : left <= 0 ? 'Komplet treningów w tym tygodniu'
-          : done === 0 ? `Tydzień czeka na pierwszy z ${goal} ${U.plural(goal, 'treningu', 'treningów', 'treningów')}`
-            : `${left === 1 ? 'Został' : left < 5 ? 'Zostały' : 'Zostało'} ${left} ${U.plural(left, 'trening', 'treningi', 'treningów')} do kompletu`;
-
-    const ratio = goal > 0 ? U.clamp(done / goal, 0, 1) : logged / 7;
-    const R = 52;
-    const C = 2 * Math.PI * R;
-    const big = goal > 0 ? `${done}<small>/${goal}</small>` : `${logged}<small>/7</small>`;
-    const label = goal > 0 ? U.plural(goal, 'trening', 'treningi', 'treningów') : 'dni z wpisem';
-    $('#ring').hidden = !has;
-    $('#ring').innerHTML =
-      `<svg viewBox="0 0 128 128" role="img" aria-label="${esc(goal > 0 ? `Treningi w tym tygodniu: ${done} z ${goal}` : `Dni z wpisem w tym tygodniu: ${logged} z 7`)}">` +
-        `<circle class="ring-track" cx="64" cy="64" r="${R}"/>` +
-        `<circle class="ring-fill" cx="64" cy="64" r="${R}" stroke-dasharray="${(C * ratio).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 64 64)"/>` +
-      '</svg>' +
-      `<p class="ring-text"><b>${big}</b><span>${esc(label)}</span></p>`;
+    if (goal === 0) return `W tym tygodniu ${logged} ${U.plural(logged, 'dzień', 'dni', 'dni')} z wpisem`;
+    if (left <= 0) return 'Komplet treningów w tym tygodniu';
+    if (done === 0) return `Tydzień czeka na pierwszy z ${goal} ${U.plural(goal, 'treningu', 'treningów', 'treningów')}`;
+    return `${left === 1 ? 'Został' : left < 5 ? 'Zostały' : 'Zostało'} ${left} ${U.plural(left, 'trening', 'treningi', 'treningów')} do kompletu`;
   }
 
-  // Today: the date, the week as seven days, what the watch already brought, and the two fields
-  // that have to be typed (calories, mood).
+  // 01: how far along the goal is. One segment per plate (a kilogram, or a share of the goal),
+  // lime, cyan and amber by thirds, and three numbers underneath.
+  function renderProgress(vm) {
+    const s = vm.settings;
+    const { prog, pl } = vm;
+    const has = prog.trend != null;
+    $('#pg-big').innerHTML = has ? `${Math.round(prog.ratio * 100)}<small>%</small>` : '–';
+    $('#pg-label').innerHTML = has ? `drogi<br>do ${esc(kgText(s.targetWeight))} kg` : 'brak<br>pomiarów wagi';
+
+    const d = vm.planDiff;
+    const chip = $('#plan-chip');
+    chip.className = `pill-chip${d == null ? '' : d <= -0.1 ? ' is-good' : d >= 0.3 ? ' is-bad' : ''}`;
+    const planText = d == null ? 'wykres wagi'
+      : Math.abs(d) < 0.1 ? 'równo z planem' : d < 0 ? `${U.fmt1(-d)} kg przed planem` : `${U.fmt1(d)} kg za planem`;
+    chip.innerHTML = `<svg aria-hidden="true"><use href="#i-target"/></svg>${esc(planText)}`;
+
+    const n = pl.count;
+    const segs = [];
+    for (let i = 0; i < n; i++) {
+      const third = i < n / 3 ? 'c1' : i < (2 * n) / 3 ? 'c2' : 'c3';
+      const part = i === pl.full && pl.partial > 0.02;
+      const state = i < pl.full ? ' is-full' : part ? ' is-part' : '';
+      segs.push(`<i class="seg ${third}${state}"${part ? ` style="--p:${(pl.partial * 100).toFixed(1)}%"` : ''}></i>`);
+    }
+    const bar = $('#pg-bar');
+    bar.innerHTML = segs.join('');
+    bar.setAttribute('aria-label', `${pl.full} z ${n} odcinków drogi do celu. Jeden odcinek to ${U.fmt1(pl.per)} kg.`);
+    $('#pg-scale').innerHTML =
+      `<span>start ${esc(kgText(s.startWeight))}</span>` +
+      `<span>teraz <b>${has ? esc(U.fmt1(prog.trend)) : '–'}</b></span>` +
+      `<span>cel ${esc(kgText(s.targetWeight))} kg</span>`;
+
+    let etaValue = '–';
+    let etaLabel = 'prognoza';
+    if (has && prog.trend <= s.targetWeight) {
+      etaValue = '✓';
+      etaLabel = 'cel osiągnięty';
+    } else if (vm.eta) {
+      etaValue = dayMonth(vm.eta);
+      etaLabel = vm.eta > s.targetDate ? 'po terminie' : 'prognoza celu';
+    }
+    const stats = [
+      { icon: 'i-down', c: 'lime', value: has ? U.fmt1(Math.max(0, prog.lost)) : '–', label: 'kg zrzucone' },
+      { icon: 'i-target', c: 'cyan', value: has ? U.fmt1(prog.left) : '–', label: 'kg do celu' },
+      { icon: 'i-weeks', c: 'amber', value: etaValue, label: etaLabel }
+    ];
+    $('#pg-stats').innerHTML = stats.map((x) =>
+      `<button type="button" class="stat" data-detail="d-weight" style="--c:var(--${x.c})">` +
+        `<span class="stat-icon"><svg aria-hidden="true"><use href="#${x.icon}"/></svg></span>` +
+        `<b>${esc(x.value)}</b><span>${esc(x.label)}</span>` +
+      '</button>').join('');
+  }
+
+  // 02: today. The date and the training as chips, the week in a sentence, the coach, and the two
+  // fields that have to be typed: mood and calories.
   function renderToday(vm) {
     const today = vm.today;
+    const s = vm.settings;
     const e = vm.byDate.get(today) || null;
     const writable = store.canWrite();
-    const d = U.fromKey(today);
-    $('#today-date').innerHTML = `<b>${d.getDate()}</b><span>${esc(capitalize(WEEKDAYS_LONG[U.weekdayIndex(today)]))}<small>${esc(U.monthTitle(today))}</small></span>`;
 
-    $('#week-strip').innerHTML = U.dayRange(vm.week.start, vm.week.end).map((key) => {
-      const x = vm.byDate.get(key);
-      const cls = ['ws-day'];
-      if (key === today) cls.push('is-today');
-      if (x) cls.push('has-entry');
-      if (x && S.isTraining(x)) cls.push('has-training');
-      const future = key > today;
-      const what = x ? entrySummary(x) : future ? 'jeszcze przed nami' : 'brak wpisu';
-      const inner = `<span>${U.WEEKDAYS[U.weekdayIndex(key)]}</span><b>${U.fromKey(key).getDate()}</b><i></i>`;
-      return future || !writable
-        ? `<span class="${cls.join(' ')}${future ? ' is-future' : ''}" title="${esc(`${U.fmtDay(key)}: ${what}`)}">${inner}</span>`
-        : `<button type="button" class="${cls.join(' ')}" data-date="${key}" title="${esc(`${U.fmtDay(key)}: ${what}`)}">${inner}</button>`;
-    }).join('');
+    const dateChip = `${capitalize(WEEKDAYS_LONG[U.weekdayIndex(today)])}, ${dayMonth(today)}`;
+    const done = vm.week.trainings.length;
+    const next = W.nextTraining(vm.gymAll, s.trainings);
+    const trainChip = e && S.isTraining(e) ? `dziś: ${e.training}`
+      : s.weeklyTrainings > 0 && done >= s.weeklyTrainings ? `komplet ${done}/${s.weeklyTrainings}`
+        : next ? `następny: ${next}` : `treningi ${done}/${s.weeklyTrainings}`;
+    $('#today-chips').innerHTML = `<span class="chip-o is-lime">${esc(dateChip)}</span><span class="chip-o is-cyan">${esc(trainChip)}</span>`;
+    $('#today-title').textContent = weekTitle(vm);
 
-    // What came by itself today
-    const rows = [];
-    if (e) {
-      if (typeof e.sleep === 'number') rows.push(['Sen', `${U.fmtHours(e.sleep)} h${typeof e.sleepScore === 'number' ? `, ocena ${e.sleepScore}` : ''}`]);
-      if (typeof e.weight === 'number') rows.push(['Waga', `${U.fmtWeight(e.weight)} kg`]);
-      if (S.isTraining(e)) rows.push(['Trening', e.training]);
-      if (typeof e.steps === 'number') rows.push(['Kroki', U.fmtInt(e.steps)]);
-      if (typeof e.restingHr === 'number') rows.push(['Tętno spocz.', String(e.restingHr)]);
-      if (typeof e.hrv === 'number') rows.push(['HRV', `${e.hrv} ms`]);
-      if (typeof e.bodyBatteryHigh === 'number' || typeof e.bodyBatteryLow === 'number') {
-        rows.push(['Body Battery', `${typeof e.bodyBatteryHigh === 'number' ? e.bodyBatteryHigh : '–'}→${typeof e.bodyBatteryLow === 'number' ? e.bodyBatteryLow : '–'}`]);
-      }
-    }
-    const active = garminActive(vm);
-    $('#auto-title').textContent = active ? 'Z zegarka' : 'Dziś zapisane';
-    $('#auto-list').innerHTML = rows.map(([k, v]) => `<li><span>${esc(k)}</span><b>${esc(v)}</b></li>`).join('');
-    const note = $('#auto-note');
-    note.hidden = rows.length > 0;
-    note.textContent = active
-      ? 'Dzisiejsze dane z Garmina jeszcze nie przyszły. Synchronizacja idzie kilka razy dziennie.'
-      : 'Garmin jeszcze niepodłączony. Wagę, sen i trening wpiszesz w „Więcej pól”.';
-
-    // The quick form keeps what is being typed; otherwise it shows today's saved values.
     $('#quick-form').hidden = !writable;
     $('#quick-readonly').hidden = writable;
     if (!ui.quickDirty) {
       $('#q-kcal').value = e && typeof e.kcal === 'number' ? String(e.kcal) : '';
-      $('#q-kcal').placeholder = `cel ${U.fmtInt(vm.settings.kcalTarget)}`;
+      $('#q-kcal').placeholder = `cel ${U.fmtInt(s.kcalTarget)}`;
       pressOnly($('#q-moods'), (b) => !!e && Number(b.dataset.mood) === e.mood);
       $('#q-error').hidden = true;
     }
+    updateKcalPill();
+  }
+
+  // The calorie pill fills up towards the target as you type: lime in the target, pink above it.
+  function updateKcalPill() {
+    if (!ui.vm) return;
+    const target = ui.vm.settings.kcalTarget;
+    const k = U.parseNumber($('#q-kcal').value);
+    const valid = k != null && k > 0;
+    const p = valid && target > 0 ? Math.min(1, k / target) : 0;
+    const state = valid ? S.kcalState(k, target) : null;
+    $('#kcal-pill').className = `kcal-pill${state ? ` is-${state}` : ''}${p >= 0.42 ? ' is-lit' : ''}${p >= 0.9 ? ' is-full' : ''}`;
+    $('#kcal-fill').style.width = `${(p * 100).toFixed(1)}%`;
   }
 
   async function onQuickSave(ev) {
@@ -415,9 +406,214 @@
     }
   }
 
-  // ---------- tiles and detail cards ----------
-  // One glass card per topic: the number that matters, a state chip, a small picture of the last days.
-  // A card that needs attention turns coral. Tapping a card opens its detail card.
+  // 03: the last seven days as pills for one metric, the selected day's numbers underneath.
+  const METRICS = {
+    kcal: {
+      key: 'kcal', unit: 'kcal', fmt: (v) => U.fmtInt(v), label: 'kcal<br>średnio',
+      target: (s) => s.kcalTarget, hi: (v, s) => S.kcalState(v, s.kcalTarget) === 'over'
+    },
+    protein: {
+      key: 'protein', unit: 'g', fmt: (v) => U.fmtInt(v), label: 'g białka<br>średnio',
+      target: (s) => s.proteinTarget || null, hi: () => false
+    },
+    sleep: {
+      key: 'sleep', unit: 'h', fmt: (v) => U.fmt1(v), label: 'h snu<br>średnio',
+      target: () => S.SLEEP_GOOD, hi: (v) => v < 6
+    },
+    steps: {
+      key: 'steps', unit: 'kroków', fmt: (v) => U.fmtInt(v), label: 'kroków<br>średnio',
+      target: () => null, hi: () => false
+    }
+  };
+  const BAR_TOP = 80; // the tallest pill takes 80% of the plot; the rest is room for the value chip
+  const BAR_LOW = 14; // an empty day, and the floor of the lowest pill
+
+  // Pill heights for the week. The scale starts at three quarters of the lowest value (or the
+  // target), so a normal week isn't seven pills of the same height; the numbers are in the chip.
+  function activityModel(vm) {
+    const m = METRICS[ui.metric] || METRICS.kcal;
+    const days = last7(vm);
+    const vals = numbersOf(vm, days, m.key);
+    const target = m.target(vm.settings);
+    const present = vals.filter((v) => v != null);
+    const top = Math.max(target ? target * 1.1 : 0, ...present) || 1;
+    const low = present.length ? Math.min(...present, target || Infinity) * 0.75 : 0;
+    const span = top - low || 1;
+    const height = (v) => (v == null ? BAR_LOW : BAR_LOW + U.clamp((v - low) / span, 0, 1) * (BAR_TOP - BAR_LOW));
+    return { m, days, vals, target, height };
+  }
+
+  function renderActivity(vm) {
+    const a = activityModel(vm);
+    const { m, days, vals } = a;
+    $('#act-metric').value = ui.metric;
+    const avg = mean(vals);
+    $('#act-big').textContent = avg != null ? m.fmt(avg) : '–';
+    $('#act-label').innerHTML = avg != null ? m.label : 'brak danych<br>z 7 dni';
+    // Unless a day was tapped: today, or the last day that has this number.
+    if (!ui.pickManual || !days.includes(ui.pick)) {
+      const withValue = days.filter((d, i) => vals[i] != null);
+      ui.pick = vals[6] != null || !withValue.length ? vm.today : withValue[withValue.length - 1];
+    }
+
+    const bars = days.map((key, i) => {
+      const v = vals[i];
+      const cls = v == null ? 'pb is-none' : m.hi(v, vm.settings) ? 'pb is-hi' : 'pb';
+      const label = `${U.fmtDay(key)}: ${v == null ? 'brak' : `${m.fmt(v)} ${m.unit}`}`;
+      return `<button type="button" class="${cls}" data-date="${key}" aria-pressed="${key === ui.pick}" aria-label="${esc(label)}" title="${esc(label)}" style="--i:${i}">` +
+        `<i style="--h:${a.height(v).toFixed(1)}%"></i></button>`;
+    }).join('');
+    const tgt = a.target
+      ? `<div class="pb-target" style="bottom:${a.height(a.target).toFixed(1)}%"><span>${esc(m.fmt(a.target))}</span></div>`
+      : '';
+    $('#act-bars').innerHTML =
+      `<div class="pb-plot">${tgt}${bars}<span class="pb-tip" id="act-tip"></span></div>` +
+      `<div class="pb-labels">${days.map((key) => `<span data-date="${key}">${U.WEEKDAYS[U.weekdayIndex(key)]}</span>`).join('')}</div>`;
+    placePick(vm, a);
+  }
+
+  // Moves the white pill, the value chip and the day's list to ui.pick without rebuilding the bars.
+  function placePick(vm, a = activityModel(vm)) {
+    const i = Math.max(0, a.days.indexOf(ui.pick));
+    $$('#act-bars .pb').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.date === ui.pick)));
+    $$('#act-bars .pb-labels span').forEach((s) => s.classList.toggle('is-on', s.dataset.date === ui.pick));
+    const v = a.vals[i];
+    const tip = $('#act-tip');
+    tip.textContent = v == null ? 'brak' : `${a.m.fmt(v)} ${a.m.unit}`;
+    tip.style.left = `${(((i + 0.5) / 7) * 100).toFixed(2)}%`;
+    tip.style.bottom = `calc(${a.height(v).toFixed(1)}% + 8px)`;
+    tip.style.transform = `translateX(${i === 0 ? '-22%' : i === 6 ? '-78%' : '-50%'})`;
+    renderActDay(vm);
+  }
+
+  function renderActDay(vm) {
+    const key = ui.pick;
+    const e = vm.byDate.get(key) || null;
+    const s = vm.settings;
+    const name = key === vm.today ? 'Dziś' : key === U.addDays(vm.today, -1) ? 'Wczoraj' : capitalize(WEEKDAYS_LONG[U.weekdayIndex(key)]);
+    $('#act-day-title').textContent = `${name}, ${dayMonth(key)}`;
+    const edit = $('#act-edit');
+    edit.hidden = !store.canWrite();
+    edit.querySelector('span').textContent = e ? 'Edytuj' : 'Dodaj';
+
+    const num = (k) => (e && typeof e[k] === 'number' ? e[k] : null);
+    const rows = [];
+    const kcal = num('kcal');
+    const kState = kcal != null ? S.kcalState(kcal, s.kcalTarget) : null;
+    rows.push({
+      detail: 'd-kcal', name: 'Kalorie', sub: `cel ${U.fmtInt(s.kcalTarget)}`,
+      value: kcal != null ? `${U.fmtInt(kcal)} kcal` : '–',
+      state: kcal == null ? 'none' : kState === 'ok' ? 'good' : kState === 'over' ? 'bad' : 'logged'
+    });
+    const protein = num('protein');
+    const rest = e ? macroLine({ fat: e.fat, carbs: e.carbs }) : '';
+    rows.push({
+      detail: 'd-macro', name: 'Białko', sub: rest || (s.proteinTarget ? `cel ${U.fmtInt(s.proteinTarget)} g` : 'makro'),
+      value: protein != null ? `${U.fmtInt(protein)} g` : '–',
+      state: protein == null ? 'none' : s.proteinTarget && protein >= s.proteinTarget * 0.95 ? 'good' : 'logged'
+    });
+    const sleep = num('sleep');
+    const score = num('sleepScore');
+    rows.push({
+      detail: 'd-sleep', name: 'Sen', sub: score != null ? `ocena ${score}/100` : `cel ${S.SLEEP_GOOD} h`,
+      value: sleep != null ? `${U.fmtHours(sleep)} h` : score != null ? `${score}/100` : '–',
+      state: sleep == null && score == null ? 'none' : sleep != null && sleep >= S.SLEEP_GOOD ? 'good' : 'logged'
+    });
+    const weight = num('weight');
+    const avg = vm.ma.get(key);
+    rows.push({
+      detail: 'd-weight', name: 'Waga', sub: avg != null ? `średnia ${U.fmt1(avg)} kg` : 'pomiar rano',
+      value: weight != null ? `${U.fmtWeight(weight)} kg` : '–', state: weight == null ? 'none' : 'logged'
+    });
+    const training = e && S.isTraining(e) ? e.training : null;
+    const lines = e && Array.isArray(e.workout) ? e.workout.length : 0;
+    rows.push({
+      detail: 'd-train', name: 'Trening',
+      sub: training ? (lines ? `${lines} ${U.plural(lines, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}` : 'bez notatki z siłowni') : 'dzień bez treningu',
+      value: training || '–', state: training ? 'good' : 'none'
+    });
+    const icon = { good: 'i-check2', logged: 'i-check', bad: 'i-check', none: 'i-dash' };
+    $('#act-list').innerHTML = rows.map((r) =>
+      `<li><button type="button" class="ck is-${r.state}" data-detail="${r.detail}">` +
+        `<svg aria-hidden="true"><use href="#${icon[r.state]}"/></svg>` +
+        `<span class="ck-text"><small>${esc(r.sub)}</small><b>${esc(r.name)}</b></span>` +
+        `<span class="ck-val">${esc(r.value)}</span>` +
+      '</button></li>').join('');
+  }
+
+  // 04: training days, newest first, three per page. A gym day shows how it went against the
+  // previous time; other trainings show their note.
+  const SESS_PER_PAGE = 3;
+
+  function trainingDays(vm) {
+    const gymBy = new Map(vm.gym.map((g) => [g.date, g]));
+    return S.sorted(vm.entries)
+      .filter((e) => S.isTraining(e) || gymBy.has(e.date))
+      .reverse()
+      .map((e) => ({ e, g: gymBy.get(e.date) || null }));
+  }
+
+  function sessCard({ e, g }, s) {
+    const name = e.training || (g && g.training) || 'Trening';
+    const n = g ? g.items.length : 0;
+    const time = `${U.WEEKDAYS[U.weekdayIndex(e.date)]} ${dayMonth(e.date)}${n ? ` · ${n} ${U.plural(n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}` : ''}`;
+    let title;
+    let foot;
+    if (g) {
+      const compared = g.items.filter((it) => it.cmp && it.cmp.dir !== 'new').length;
+      title = g.up || g.down
+        ? [g.up ? `${g.up} ${U.plural(g.up, 'progres', 'progresy', 'progresów')}` : '',
+          g.down ? `${g.down} ${U.plural(g.down, 'spadek', 'spadki', 'spadków')}` : ''].filter(Boolean).join(', ')
+        : compared ? 'Bez zmian wobec poprzedniego razu' : 'Pierwszy zapis tych ćwiczeń';
+      const best = g.items.find((it) => it.cmp && it.cmp.dir === 'up') || g.items.find((it) => it.key) || null;
+      foot = best
+        ? { name: best.name, sub: `${best.kg != null ? `${W.fmtKg(best.kg)} kg · ` : ''}${W.formatSets(best.reps)}${best.cmp && best.cmp.dir === 'up' ? ' ▲' : ''}` }
+        : { name: 'Notatka z siłowni', sub: g.items.length ? g.items[0].text : '' };
+    } else {
+      title = e.note || e.activity || 'Bez zapisanych ćwiczeń';
+      foot = e.mood
+        ? { name: `${S.MOODS[e.mood].emoji} ${S.MOODS[e.mood].label}`, sub: 'samopoczucie' }
+        : { name: 'Szczegóły dnia', sub: 'stuknij, żeby dopisać' };
+    }
+    return `<button type="button" class="sess t-${trainingColor(name, s)}" data-date="${e.date}"${g ? ' data-gym="1"' : ''}>` +
+      `<span class="sess-time">${esc(time)}</span>` +
+      `<span class="sess-title">${esc(title)}</span>` +
+      `<span class="sess-chip">${esc(name)}</span>` +
+      `<span class="sess-foot"><span class="sess-av"><svg aria-hidden="true"><use href="#${g ? 'i-dumbbell' : 'i-flame'}"/></svg></span>` +
+        `<span><b>${esc(foot.name)}</b><small>${esc(foot.sub)}</small></span></span>` +
+      '</button>';
+  }
+
+  function ghostCard(vm) {
+    const s = vm.settings;
+    const next = W.nextTraining(vm.gymAll, s.trainings) || s.trainings[0] || 'Trening';
+    return `<button type="button" class="sess is-ghost t-${trainingColor(next, s)}" data-new="1">` +
+      '<span class="sess-time">następny</span>' +
+      `<span class="sess-title">${esc(next)}</span>` +
+      '<span></span>' +
+      '<span class="sess-foot"><span class="sess-av"><svg aria-hidden="true"><use href="#i-plus"/></svg></span>' +
+        '<span><b>Zapisz trening</b><small>wklej z notatek</small></span></span>' +
+      '</button>';
+  }
+
+  function renderSessionsCard(vm) {
+    const list = trainingDays(vm);
+    const pages = Math.max(1, Math.ceil(list.length / SESS_PER_PAGE));
+    ui.sessPage = U.clamp(ui.sessPage, 0, pages - 1);
+    const page = list.slice(ui.sessPage * SESS_PER_PAGE, (ui.sessPage + 1) * SESS_PER_PAGE);
+    const cards = page.map((d) => sessCard(d, vm.settings));
+    if (cards.length < SESS_PER_PAGE && ui.sessPage === 0) cards.unshift(ghostCard(vm));
+    $('#sess-cards').innerHTML = cards.slice(0, SESS_PER_PAGE).join('');
+    $('#sess-prev').disabled = ui.sessPage >= pages - 1;
+    $('#sess-next').disabled = ui.sessPage === 0;
+    $('#sess-label').textContent = ui.sessPage === 0 || !page.length
+      ? 'Ostatnie'
+      : U.fmtRange(page[page.length - 1].e.date, page[0].e.date);
+  }
+
+  // ---------- tiles ----------
+  // One small card per topic: the number that matters, a state chip, a small picture of the last days.
+  // Tapping a tile opens its detail card.
 
   function sparkline(values) {
     const pts = values.map((v, i) => [i, v]).filter(([, v]) => v != null);
@@ -425,11 +621,11 @@
     const ys = pts.map(([, v]) => v);
     const lo = Math.min(...ys);
     const span = Math.max(...ys) - lo || 1;
-    const W = 120;
-    const H = 34;
+    const w = 120;
+    const h = 34;
     const n = Math.max(1, values.length - 1);
-    const d = pts.map(([i, v], k) => `${k ? 'L' : 'M'}${((i / n) * W).toFixed(1)} ${(H - 4 - ((v - lo) / span) * (H - 8)).toFixed(1)}`).join('');
-    return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>`;
+    const d = pts.map(([i, v], k) => `${k ? 'L' : 'M'}${((i / n) * w).toFixed(1)} ${(h - 4 - ((v - lo) / span) * (h - 8)).toFixed(1)}`).join('');
+    return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>`;
   }
 
   // Seven little bars (oldest to today) against a target line; 'is-hi' marks the days that need attention.
@@ -437,20 +633,20 @@
     const max = Math.max(target || 0, ...values.filter((v) => v != null)) * 1.08 || 1;
     const bars = values.map((v) => (v == null
       ? '<i class="is-empty"></i>'
-      : `<i class="${cls(v)}" style="height:${Math.max(6, (v / max) * 100).toFixed(1)}%"></i>`)).join('');
+      : `<i class="${cls(v)}" style="height:${Math.max(8, (v / max) * 100).toFixed(1)}%"></i>`)).join('');
     const line = target ? `<b style="bottom:${((target / max) * 100).toFixed(1)}%"></b>` : '';
     return `<span class="bars" aria-hidden="true">${bars}${line}</span>`;
   }
 
   const meter = (ratio) => `<span class="meter" aria-hidden="true"><i style="width:${(U.clamp(ratio, 0, 1) * 100).toFixed(1)}%"></i></span>`;
 
-  // t.state: 'good' | 'bad' | 'flat' | 'none' (no data yet)
+  // t.state: 'good' | 'bad' | 'flat' | 'none' (no data yet); t.accent: lime | cyan | amber | pink
   function tile(t) {
     const chip = t.chip ? `<span class="tile-chip is-${t.state}">${esc(t.chip)}</span>` : '';
-    return `<button type="button" class="tile is-${t.state}" data-detail="${t.detail}" aria-haspopup="dialog">` +
-      `<span class="tile-top"><span class="tile-icon"><svg aria-hidden="true"><use href="#${t.icon}"/></svg></span>${chip}</span>` +
+    return `<button type="button" class="tile is-${t.state}" data-detail="${t.detail}" aria-haspopup="dialog" style="--c:var(--${t.accent})">` +
+      `<span class="tile-icon"><svg aria-hidden="true"><use href="#${t.icon}"/></svg></span>` +
+      `<span class="tile-label">${esc(t.label)}</span>${chip}` +
       `<span class="tile-value">${t.value}</span>` +
-      `<span class="tile-label">${esc(t.label)}</span>` +
       `<span class="tile-sub">${esc(t.sub)}</span>` +
       (t.viz ? `<span class="tile-viz">${t.viz}</span>` : '') +
       '</button>';
@@ -462,14 +658,13 @@
     const tiles = [];
 
     // Weight: 7-day average, pace and the plan
-    const ma = S.movingAverage(vm.entries);
-    const trendLine = U.dayRange(U.addDays(vm.today, -27), vm.today).map((d) => (ma.has(d) ? ma.get(d) : null));
+    const trendLine = U.dayRange(U.addDays(vm.today, -27), vm.today).map((d) => (vm.ma.has(d) ? vm.ma.get(d) : null));
     const perWeek = vm.slopeDay != null ? vm.slopeDay * 7 : null;
     const d = vm.planDiff;
     tiles.push({
-      detail: 'd-weight', icon: 'i-scale', label: 'Waga, średnia z 7 dni',
+      detail: 'd-weight', icon: 'i-scale', accent: 'lime', label: 'Waga, średnia z 7 dni',
       state: d == null ? 'none' : d <= -0.1 ? 'good' : d >= 0.3 ? 'bad' : 'flat',
-      chip: d == null ? '' : Math.abs(d) < 0.1 ? 'równo z planem' : d < 0 ? `${U.fmt1(-d)} kg przed planem` : `${U.fmt1(d)} kg za planem`,
+      chip: d == null ? '' : Math.abs(d) < 0.1 ? 'z planem' : d < 0 ? `${U.fmt1(-d)} przed planem` : `${U.fmt1(d)} za planem`,
       value: vm.prog.trend != null ? `${U.fmt1(vm.prog.trend)}<small>kg</small>` : '–',
       viz: sparkline(trendLine),
       sub: perWeek != null ? `${U.signed(perWeek)} kg na tydzień` : 'za mało pomiarów na tempo'
@@ -479,11 +674,11 @@
     const k = vm.kcal;
     const kState = k ? S.kcalState(k.avg, s.kcalTarget) : null;
     tiles.push({
-      detail: 'd-kcal', icon: 'i-flame', label: 'Kalorie, średnia z 7 dni',
+      detail: 'd-kcal', icon: 'i-flame', accent: 'amber', label: 'Kalorie, średnia z 7 dni',
       state: !k ? 'none' : kState === 'over' ? 'bad' : kState === 'ok' ? 'good' : 'flat',
       chip: !k ? '' : kState === 'over' ? 'ponad cel' : kState === 'ok' ? 'w celu' : 'poniżej celu',
       value: k ? `${U.fmtInt(k.avg)}<small>kcal</small>` : '–',
-      viz: miniBars(numbersOf(vm, days, 'kcal'), s.kcalTarget, (v) => (S.kcalState(v, s.kcalTarget) === 'over' ? 'is-hi' : '')),
+      viz: k ? miniBars(numbersOf(vm, days, 'kcal'), s.kcalTarget, (v) => (S.kcalState(v, s.kcalTarget) === 'over' ? 'is-hi' : '')) : '',
       sub: k ? `w celu ${k.ok} z ${k.logged} ${k.logged === 1 ? 'dnia' : 'dni'}, cel ${U.fmtInt(s.kcalTarget)}` : 'brak kalorii z 7 dni'
     });
 
@@ -493,12 +688,24 @@
     const rest = mc ? macroLine({ fat: mc.fat && mc.fat.avg, carbs: mc.carbs && mc.carbs.avg }) : '';
     const proteinOk = protein && s.proteinTarget && protein.avg >= s.proteinTarget * 0.95;
     tiles.push({
-      detail: 'd-macro', icon: 'i-egg', label: 'Białko, średnia z 7 dni',
-      state: !protein ? 'none' : !s.proteinTarget ? 'flat' : proteinOk ? 'good' : 'flat',
+      detail: 'd-macro', icon: 'i-egg', accent: 'cyan', label: 'Białko, średnia z 7 dni',
+      state: !protein ? 'none' : proteinOk ? 'good' : 'flat',
       chip: protein && s.proteinTarget ? (proteinOk ? 'w celu' : `cel ${U.fmtInt(s.proteinTarget)} g`) : '',
       value: protein ? `${U.fmtInt(protein.avg)}<small>g</small>` : '–',
       viz: protein && s.proteinTarget ? meter(protein.avg / s.proteinTarget) : '',
       sub: !mc ? 'brak makro z 7 dni' : rest || 'tłuszcze i węgle bez wpisów'
+    });
+
+    // Sleep: hours against 7 h
+    const sl = vm.sleep;
+    const hours = sl && sl.hours != null ? sl.hours : null;
+    tiles.push({
+      detail: 'd-sleep', icon: 'i-moon', accent: 'cyan', label: 'Sen, średnia z 7 dni',
+      state: hours == null ? 'none' : hours >= S.SLEEP_GOOD ? 'good' : hours < 6.5 ? 'bad' : 'flat',
+      chip: hours == null ? '' : hours >= S.SLEEP_GOOD ? '7 h i więcej' : 'poniżej 7 h',
+      value: hours != null ? `${U.fmt1(hours)}<small>h</small>` : '–',
+      viz: hours != null ? miniBars(numbersOf(vm, days, 'sleep'), S.SLEEP_GOOD, (v) => (v < S.SLEEP_GOOD ? 'is-hi' : '')) : '',
+      sub: !sl ? 'brak snu z 7 dni' : sl.score != null ? `ocena snu ${U.fmtInt(sl.score)}/100` : 'bez oceny snu'
     });
 
     // Trainings this week
@@ -509,36 +716,12 @@
       : '<i class="slot is-open"></i>')).join('');
     const left = s.weeklyTrainings - done.length;
     tiles.push({
-      detail: 'd-train', icon: 'i-dumbbell', label: 'Treningi w tym tygodniu',
+      detail: 'd-train', icon: 'i-dumbbell', accent: 'lime', label: 'Treningi w tym tygodniu',
       state: s.weeklyTrainings > 0 && left <= 0 ? 'good' : 'flat',
       chip: s.weeklyTrainings === 0 ? '' : left > 0 ? `jeszcze ${left}` : 'komplet',
       value: `${done.length}<small>/${s.weeklyTrainings}</small>`,
       viz: `<span class="slots" aria-hidden="true">${slots}</span>`,
       sub: done.length ? done.map((x) => x.training).join(', ') : 'jeszcze bez treningu'
-    });
-
-    // Sleep: hours against 7 h
-    const sl = vm.sleep;
-    const hours = sl && sl.hours != null ? sl.hours : null;
-    tiles.push({
-      detail: 'd-sleep', icon: 'i-moon', label: 'Sen, średnia z 7 dni',
-      state: hours == null ? 'none' : hours >= S.SLEEP_GOOD ? 'good' : hours < 6.5 ? 'bad' : 'flat',
-      chip: hours == null ? '' : hours >= S.SLEEP_GOOD ? '7 h i więcej' : 'poniżej 7 h',
-      value: hours != null ? `${U.fmt1(hours)}<small>h</small>` : '–',
-      viz: miniBars(numbersOf(vm, days, 'sleep'), S.SLEEP_GOOD, (v) => (v < S.SLEEP_GOOD ? 'is-hi' : '')),
-      sub: !sl ? 'brak snu z 7 dni' : sl.score != null ? `ocena snu ${U.fmtInt(sl.score)}/100` : 'bez oceny snu'
-    });
-
-    // Steps (Garmin)
-    const steps = numbersOf(vm, days, 'steps');
-    const stepsAvg = mean(steps);
-    tiles.push({
-      detail: 'd-garmin', icon: 'i-steps', label: 'Kroki, średnia z 7 dni',
-      state: stepsAvg == null ? 'none' : 'flat',
-      chip: '',
-      value: stepsAvg != null ? U.fmtInt(stepsAvg) : '–',
-      viz: stepsAvg != null ? miniBars(steps, null, () => 'is-hi') : '',
-      sub: stepsAvg != null ? `dziś ${steps[6] != null ? U.fmtInt(steps[6]) : 'jeszcze brak'}` : 'przyjdą z Garmina'
     });
 
     // Recovery (Garmin): last night's HRV, resting heart rate, Body Battery
@@ -549,7 +732,7 @@
     const hrvGood = lastG && lastG.hrvStatus === 'balanced';
     const hrvBad = lastG && (lastG.hrvStatus === 'low' || lastG.hrvStatus === 'poor');
     tiles.push({
-      detail: 'd-garmin', icon: 'i-heart', label: lastG ? `Regeneracja, ${U.fmtRelative(lastG.date, vm.today)}` : 'Regeneracja',
+      detail: 'd-garmin', icon: 'i-heart', accent: 'pink', label: lastG ? `Regeneracja, ${U.fmtRelative(lastG.date, vm.today)}` : 'Regeneracja',
       state: !lastG ? 'none' : hrvBad ? 'bad' : hrvGood ? 'good' : 'flat',
       chip: lastG && lastG.hrvStatus ? `HRV ${HRV_LABELS[lastG.hrvStatus] || lastG.hrvStatus}` : '',
       value: !lastG ? '–' : typeof lastG.hrv === 'number' ? `${lastG.hrv}<small>ms HRV</small>` : `${lastG.restingHr}<small>ud./min</small>`,
@@ -561,32 +744,20 @@
     const m = vm.mood;
     const faces = days.map((key) => { const e = vm.byDate.get(key); return e && e.mood ? `<span>${S.MOODS[e.mood].emoji}</span>` : '<i class="gap"></i>'; }).join('');
     tiles.push({
-      detail: 'd-mood', icon: 'i-smile', label: 'Samopoczucie, 7 dni',
-      state: !m ? 'none' : m.avg <= 2.5 ? 'bad' : 'flat',
+      detail: 'd-mood', icon: 'i-smile', accent: 'amber', label: 'Samopoczucie, 7 dni',
+      state: !m ? 'none' : m.avg <= 2.5 ? 'bad' : m.avg >= 4 ? 'good' : 'flat',
       chip: '',
       value: m ? `<span class="emoji" aria-hidden="true">${S.MOODS[U.clamp(Math.round(m.avg), 1, 5)].emoji}</span>${U.fmt1(m.avg)}` : '–',
-      viz: `<span class="faces" aria-hidden="true">${faces}</span>`,
+      viz: `<span class="faces emoji" aria-hidden="true">${faces}</span>`,
       sub: m ? `z ${m.count} ${U.plural(m.count, 'oceny', 'ocen', 'ocen')}` : 'brak ocen z 7 dni'
-    });
-
-    // Gym: how the last session went against the previous time of each exercise
-    const lastS = vm.gym.length ? vm.gym[vm.gym.length - 1] : null;
-    const compared = lastS ? lastS.items.filter((it) => it.cmp && it.cmp.dir !== 'new') : [];
-    tiles.push({
-      detail: 'tab:silownia', icon: 'i-dumbbell', label: lastS ? `Siła, ${lastS.training || 'trening'} ${U.fmtShort(lastS.date)}` : 'Siła',
-      state: !lastS ? 'none' : lastS.down > lastS.up ? 'bad' : lastS.up > 0 ? 'good' : 'flat',
-      chip: !lastS ? '' : lastS.up ? `${lastS.up} ${U.plural(lastS.up, 'progres', 'progresy', 'progresów')}` : '',
-      value: lastS ? `${lastS.up}<small>/${compared.length || lastS.items.filter((it) => it.key).length} ▲</small>` : '–',
-      viz: lastS ? `<span class="ex-dots" aria-hidden="true">${lastS.items.filter((it) => it.cmp).map((it) => `<i class="is-${it.cmp.dir}"></i>`).join('')}</span>` : '',
-      sub: !lastS ? 'zapisz trening z notatek' : lastS.down ? `${lastS.down} ${U.plural(lastS.down, 'spadek', 'spadki', 'spadków')} wobec poprzedniego razu` : 'bez spadków wobec poprzedniego razu'
     });
 
     // What goes with what
     const strong = vm.insights.filter((it) => it.strong);
     const ready = vm.insights.filter((it) => it.ready);
     tiles.push({
-      detail: 'd-insights', icon: 'i-insight', label: 'Zależności w danych',
-      state: 'flat', chip: '',
+      detail: 'd-insights', icon: 'i-insight', accent: 'cyan', label: 'Zależności w danych',
+      state: strong.length ? 'good' : 'flat', chip: strong.length ? 'jest wniosek' : '',
       value: `${strong.length}<small>/${vm.insights.length}</small>`,
       viz: '',
       sub: strong.length ? strong[0].title : ready.length ? 'bez wyraźnych różnic' : 'zbieram dane'
@@ -596,7 +767,7 @@
     const on = vm.badges.filter((x) => x.unlocked).length;
     const next = vm.badges.find((x) => !x.unlocked);
     tiles.push({
-      detail: 'd-badges', icon: 'i-medal', label: 'Odznaki',
+      detail: 'd-badges', icon: 'i-medal', accent: 'lime', label: 'Odznaki',
       state: 'flat', chip: '',
       value: `${on}<small>/${vm.badges.length}</small>`,
       viz: meter(on / Math.max(1, vm.badges.length)),
@@ -942,15 +1113,28 @@
     if (scroll) window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
+  // Charts are drawn when their card opens, not on every update: closed cards cost nothing.
+  const CHARTS = {
+    'd-weight': (vm) => DF.charts.weight($('#chart-weight'), vm, ui.range),
+    'd-kcal': (vm) => DF.charts.kcal($('#chart-kcal'), vm, ui.range),
+    'd-macro': (vm) => DF.charts.macro($('#chart-macro'), vm, ui.range),
+    'd-sleep': (vm) => {
+      DF.charts.sleep($('#chart-sleep'), vm, ui.range);
+      DF.charts.sleepScore($('#chart-sleep-score'), vm, ui.range);
+    }
+  };
+
+  function drawCharts(id) {
+    const vm = ui.vm;
+    if (!vm || !vm.entries.length || !CHARTS[id] || !DF.charts.setup()) return;
+    CHARTS[id](vm);
+  }
+
   function openDetail(id) {
     const dialog = document.getElementById(id);
     if (!dialog || dialog.open) return;
     dialog.showModal();
-    // Charts were drawn while the card was closed; fit them to the card now.
-    $$('canvas', dialog).forEach((c) => {
-      const chart = window.Chart && Chart.getChart(c);
-      if (chart) chart.resize();
-    });
+    drawCharts(id);
   }
 
   // Week by week, newest first: a calendar row of days plus what the week averaged out to.
@@ -1040,18 +1224,18 @@
       '</article>';
   }
 
+  // After an update only the cards that are open get their charts redrawn.
   function renderCharts(vm) {
-    if (!vm || !vm.entries.length || !DF.charts.setup()) return;
+    if (!vm || !vm.entries.length) return;
     $$('#range button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.range === String(ui.range))));
-    DF.charts.weight($('#chart-weight'), vm, ui.range);
-    DF.charts.kcal($('#chart-kcal'), vm, ui.range);
-    DF.charts.macro($('#chart-macro'), vm, ui.range);
+    Object.keys(CHARTS).forEach((id) => { if (document.getElementById(id).open) drawCharts(id); });
+  }
+
+  function renderMacroNote(vm) {
     const s = vm.settings;
     $('#macro-note').textContent = S.MACROS.some(({ key }) => s[`${key}Target`] != null)
       ? `cel: ${macroLine({ protein: s.proteinTarget, fat: s.fatTarget, carbs: s.carbsTarget })}`
       : '';
-    DF.charts.sleep($('#chart-sleep'), vm, ui.range);
-    DF.charts.sleepScore($('#chart-sleep-score'), vm, ui.range);
   }
 
   function moodAlpha(mood) {
@@ -1258,7 +1442,7 @@
     const fresh = kind === 'init' || kind === 'demo';
 
     if (grew && !fresh) {
-      const r = $('#hero').getBoundingClientRect();
+      const r = $('#c-progress').getBoundingClientRect();
       if (r.bottom < 60) window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     render(vm, { animateFrom: fresh ? 0 : grew ? before.full : null, delay: grew && !fresh ? 350 : 0 });
@@ -1289,9 +1473,9 @@
   }
 
   function barbellOrigin() {
-    const r = $('#ring').getBoundingClientRect();
+    const r = $('#pg-bar').getBoundingClientRect();
     if (!r.width || r.bottom < 0 || r.top > window.innerHeight) return null;
-    return { x: r.left + r.width / 2, y: r.top + r.height * 0.45 };
+    return { x: r.left + r.width / 2, y: r.top };
   }
 
   async function refresh(manual) {
@@ -1835,7 +2019,7 @@
     });
 
     $('#quick-form').addEventListener('submit', onQuickSave);
-    $('#q-kcal').addEventListener('input', () => { ui.quickDirty = true; });
+    $('#q-kcal').addEventListener('input', () => { ui.quickDirty = true; updateKcalPill(); });
     $('#q-moods').addEventListener('click', (ev) => {
       const b = ev.target.closest('.qmood');
       if (!b) return;
@@ -1844,10 +2028,36 @@
       ui.quickDirty = true;
     });
     $('#q-more').addEventListener('click', () => openEntry());
-    $('#week-strip').addEventListener('click', (ev) => {
-      const day = ev.target.closest('button.ws-day');
-      if (day) openEntry(day.dataset.date);
+    $('#btn-home').addEventListener('click', () => setTab('przeglad', true));
+
+    // the dashboard cards: anything with data-detail opens its detail card
+    $('#dash').addEventListener('click', (ev) => {
+      const t = ev.target.closest('[data-detail]');
+      if (t) openDetail(t.dataset.detail);
     });
+    $('#act-metric').addEventListener('change', (ev) => {
+      ui.metric = METRICS[ev.target.value] ? ev.target.value : 'kcal';
+      try { localStorage.setItem(METRIC_KEY, ui.metric); } catch (_) { /* ignore */ }
+      renderActivity(ui.vm);
+    });
+    $('#act-bars').addEventListener('click', (ev) => {
+      const b = ev.target.closest('.pb');
+      if (!b) return;
+      if (b.dataset.date === ui.pick && store.canWrite()) return openEntry(b.dataset.date);
+      ui.pick = b.dataset.date;
+      ui.pickManual = true;
+      placePick(ui.vm);
+    });
+    $('#act-edit').addEventListener('click', () => openEntry(ui.pick));
+    $('#sess-cards').addEventListener('click', (ev) => {
+      const c = ev.target.closest('.sess');
+      if (!c) return;
+      if (c.dataset.new) openGym();
+      else if (c.dataset.gym) openGym(c.dataset.date);
+      else openEntry(c.dataset.date);
+    });
+    $('#sess-prev').addEventListener('click', () => { ui.sessPage++; renderSessionsCard(ui.vm); });
+    $('#sess-next').addEventListener('click', () => { ui.sessPage = Math.max(0, ui.sessPage - 1); renderSessionsCard(ui.vm); });
 
     $('#tabs').addEventListener('click', (ev) => {
       const b = ev.target.closest('[role="tab"]');
@@ -1967,10 +2177,10 @@
 
   async function loadFonts() {
     if (!document.fonts || !document.fonts.load) return;
-    const faces = ['900 100px "Big Shoulders Stencil Display"', '800 30px "Big Shoulders Display"',
-      '700 30px "Big Shoulders Display"', '400 16px "Barlow"', '600 16px "Barlow"'];
+    // The sample text pulls in both subsets (Polish letters live in latin-ext).
+    const faces = ['400 15px "Outfit"', '500 46px "Outfit"', '600 20px "Outfit"', '400 12px "JetBrains Mono"'];
     await Promise.race([
-      Promise.all(faces.map((f) => document.fonts.load(f))).catch(() => {}),
+      Promise.all(faces.map((f) => document.fonts.load(f, 'Aą1'))).catch(() => {}),
       new Promise((resolve) => setTimeout(resolve, 1500))
     ]);
   }
@@ -1980,6 +2190,10 @@
     try {
       const saved = JSON.parse(localStorage.getItem(RANGE_KEY) || 'null');
       if (saved === 30 || saved === 90 || saved === 'all') ui.range = saved;
+    } catch (_) { /* ignore */ }
+    try {
+      const metric = localStorage.getItem(METRIC_KEY);
+      if (metric && METRICS[metric]) ui.metric = metric;
     } catch (_) { /* ignore */ }
     let tab = 'przeglad';
     try { tab = localStorage.getItem(TAB_KEY) || tab; } catch (_) { /* ignore */ }

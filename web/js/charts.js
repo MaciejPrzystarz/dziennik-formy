@@ -8,6 +8,7 @@
   const instances = {};
 
   const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const MONO = "'JetBrains Mono', ui-monospace, monospace";
 
   // Days shown for a range (30, 90 or 'all'), never before the first entry, at least a week.
   function chartDays(entries, range, today) {
@@ -29,11 +30,16 @@
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: colors.ink,
-          titleColor: colors.bg,
-          bodyColor: colors.bg,
-          padding: 10,
-          cornerRadius: 8,
+          backgroundColor: colors.tipBg,
+          borderColor: colors.tipEdge,
+          borderWidth: 1,
+          titleColor: colors.ink,
+          bodyColor: colors.ink2,
+          footerColor: colors.ink2,
+          bodyFont: { family: MONO, size: 12 },
+          footerFont: { family: MONO, size: 11.5 },
+          padding: 11,
+          cornerRadius: 12,
           displayColors: true,
           boxWidth: 8,
           boxHeight: 8,
@@ -49,6 +55,7 @@
           border: { color: colors.rule },
           ticks: {
             color: colors.muted,
+            font: { family: MONO, size: 11 },
             maxRotation: 0,
             autoSkip: true,
             maxTicksLimit: window.innerWidth < 640 ? 5 : 8,
@@ -58,7 +65,7 @@
         y: {
           grid: { color: colors.rule, drawTicks: false },
           border: { display: false },
-          ticks: { color: colors.muted, padding: 8 }
+          ticks: { color: colors.muted, padding: 8, font: { family: MONO, size: 11 } }
         }
       }
     };
@@ -150,7 +157,7 @@
             borderDash: [6, 5], pointRadius: 0, pointHoverRadius: 0, pointStyle: 'line', order: 0
           },
           {
-            type: 'bar', label: 'Kalorie', data: values, backgroundColor: bars, borderRadius: 3,
+            type: 'bar', label: 'Kalorie', data: values, backgroundColor: bars, borderRadius: 6, borderSkipped: false,
             maxBarThickness: 18, categoryPercentage: 0.82, barPercentage: 0.92, order: 1
           }
         ]
@@ -207,7 +214,6 @@
       if (typeof e.kcal === 'number') lines.push(`Wpisane kalorie: ${U.fmtInt(e.kcal)}`);
       return lines;
     };
-    options.plugins.tooltip.footerColor = c.bg;
 
     draw(canvas, {
       type: 'bar',
@@ -257,7 +263,7 @@
             borderDash: [6, 5], pointRadius: 0, pointHoverRadius: 0, pointStyle: 'line', order: 0
           },
           {
-            type: 'bar', label: 'Sen', data: values, backgroundColor: bars, borderRadius: 3,
+            type: 'bar', label: 'Sen', data: values, backgroundColor: bars, borderRadius: 6, borderSkipped: false,
             maxBarThickness: 18, categoryPercentage: 0.82, barPercentage: 0.92, order: 1
           }
         ]
@@ -306,13 +312,15 @@
       red: cssVar('--plate-red'),
       protein: cssVar('--macro-protein'),
       fat: cssVar('--macro-fat'),
-      carbs: cssVar('--macro-carbs')
+      carbs: cssVar('--macro-carbs'),
+      tipBg: cssVar('--tip-bg'),
+      tipEdge: cssVar('--tip-edge')
     };
   }
 
   function setup() {
     if (typeof Chart === 'undefined') return false;
-    Chart.defaults.font.family = "'Barlow', system-ui, sans-serif";
+    Chart.defaults.font.family = "'Outfit', system-ui, sans-serif";
     Chart.defaults.font.size = 13;
     return true;
   }

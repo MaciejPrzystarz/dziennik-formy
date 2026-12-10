@@ -769,6 +769,15 @@
           e.carbs = Math.max(80, Math.round((e.kcal - 4 * e.protein - 9 * e.fat) / 4));
         }
       }
+      // What a Garmin watch would add, from the same draws: steps, resting heart rate, HRV, Body Battery.
+      e.steps = Math.round((isToday ? 2400 + r[4] * 2500 : 6200 + r[4] * 6000 + (e.training === 'Rower' ? 3500 : 0)) / 10) * 10;
+      e.restingHr = Math.round(58 + (1 - r[5]) * 6 - i * 0.05);
+      e.stress = Math.round(20 + r[3] * 26 + (e.mood === 2 ? 12 : 0));
+      e.bodyBatteryHigh = Math.min(100, Math.round(58 + r[5] * 40));
+      e.bodyBatteryLow = Math.round(isToday ? 45 + r[2] * 20 : 8 + r[2] * 24);
+      e.hrv = Math.round(40 + r[5] * 20 + i * 0.06);
+      e.hrvStatus = e.hrv >= 50 ? 'balanced' : e.hrv >= 44 ? 'unbalanced' : 'low';
+      e.vo2max = Math.round((45.2 + i * 0.012) * 10) / 10;
       entries.push(e);
     }
     const note = (test, text) => {

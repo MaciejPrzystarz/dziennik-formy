@@ -5,14 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Dziennik formy</title>
   <meta name="description" content="Waga, kalorie, treningi i samopoczucie dzień po dniu.">
-  <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#C98B6B">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#07080A">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Forma">
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="fonts/outfit-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/styles.css">
 </head>
@@ -34,20 +36,31 @@
     <symbol id="i-smile" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 14.5c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8M9 10h.01M15 10h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="i-insight" viewBox="0 0 24 24"><path d="M4 19l5-6 4 3 7-9M15 7h5v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-medal" viewBox="0 0 24 24"><path d="M12 14a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM9 13.5L7.5 21l4.5-2.5 4.5 2.5-1.5-7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
-    <symbol id="i-steps" viewBox="0 0 24 24"><path d="M4 17c2.2 0 3.2-1 4-3l1.8-4.6c.5-1.400 1.900-1.7 2.900-.8l1.100 1c.9.8 1 1.900.5 3L13.5 14c-.5 1.300.2 2 2 2H20v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
-    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.300a4.2 4.2 0 0 1 7.5 2.5C19.5 15.400 12 20 12 20z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-steps" viewBox="0 0 24 24"><path d="M4 17c2.2 0 3.2-1 4-3l1.8-4.6c.5-1.4 1.9-1.7 2.9-.8l1.1 1c.9.8 1 1.9.5 3L13.5 14c-.5 1.3.2 2 2 2H20v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.3a4.2 4.2 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-check2" viewBox="0 0 24 24"><path d="M2.5 12.5L7 17l9.5-9.5M11.5 16l1 1L22 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-dash" viewBox="0 0 24 24"><path d="M8 12h8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-arrow-l" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow-r" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M4 7l6.5 6.5 3.5-3.5L20 16M20 10.5V16h-5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </svg>
 
-  <div class="shell">
-    <aside class="side">
-      <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+  <!-- The neon haze behind the glass. One fixed layer that never repaints while scrolling. -->
+  <div class="bg" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar-in">
+      <button type="button" class="tb-logo" id="btn-home" aria-label="Przegląd" title="Dziennik formy">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
           <rect x="3" y="14.5" width="26" height="3" rx="1.5" fill="currentColor"/>
-          <rect x="7" y="7" width="4.5" height="18" rx="1.5" fill="currentColor"/>
-          <rect x="20.5" y="7" width="4.5" height="18" rx="1.5" fill="currentColor"/>
+          <rect x="7" y="8" width="4.5" height="16" rx="1.5" fill="currentColor"/>
+          <rect x="20.5" y="8" width="4.5" height="16" rx="1.5" fill="currentColor"/>
         </svg>
-        <span>Dziennik formy</span>
-      </div>
+      </button>
 
       <nav class="tabs" id="tabs" aria-label="Widok" hidden>
         <div class="tabs-inner" role="tablist">
@@ -58,108 +71,144 @@
         </div>
       </nav>
 
-      <div class="side-foot">
-        <button class="side-link" id="btn-settings" type="button"><svg aria-hidden="true"><use href="#i-settings"/></svg><span>Ustawienia</span></button>
+      <div class="tb-right">
+        <button type="button" class="fab" id="fab" hidden>
+          <svg aria-hidden="true"><use href="#i-plus"/></svg>
+          <span>Dodaj wpis</span>
+        </button>
+        <button class="icon-btn" id="btn-refresh" type="button" aria-label="Odśwież dane" title="Odśwież dane">
+          <svg aria-hidden="true"><use href="#i-refresh"/></svg>
+        </button>
+        <button class="tb-user" id="btn-settings" type="button" title="Ustawienia">
+          <span class="avatar" id="avatar" aria-hidden="true">·</span>
+          <span class="tb-name" id="hello">Ustawienia</span>
+          <svg class="tb-gear" aria-hidden="true"><use href="#i-settings"/></svg>
+        </button>
       </div>
-    </aside>
+    </div>
+  </header>
 
-    <div class="main">
-      <header class="head">
-        <div class="head-text">
-          <h1 id="hello">Cześć.</h1>
-          <p class="today-line" id="today-line">Ładuję dane…</p>
-        </div>
-        <div class="head-actions">
-          <span class="streak" id="streak" hidden></span>
-          <button class="icon-btn" id="btn-refresh" type="button" aria-label="Odśwież dane" title="Odśwież dane">
-            <svg aria-hidden="true"><use href="#i-refresh"/></svg>
-          </button>
-          <button type="button" class="fab" id="fab" hidden>
-            <svg aria-hidden="true"><use href="#i-plus"/></svg>
-            <span>Dodaj wpis</span>
-          </button>
-        </div>
-      </header>
-
-      <div class="banner" id="banner" hidden>
-        <div class="banner-inner">
-          <p id="banner-text"></p>
-          <button type="button" class="banner-action" id="banner-action"></button>
-        </div>
-      </div>
-
-  <main id="app">
-    <div class="overview" data-panel="przeglad">
-      <section class="hero" id="hero" aria-labelledby="hero-title">
-        <div class="hero-text">
-          <p class="hero-kicker" id="hero-kicker"></p>
-          <h2 id="hero-title">Dziennik formy</h2>
-          <p class="coach" id="coach" hidden></p>
-
-          <div class="readout" id="readout" hidden>
-            <div class="readout-main">
-              <p class="big" id="trend-weight"></p>
-              <p class="big-sub" id="trend-sub"></p>
-            </div>
-            <dl class="facts" id="facts"></dl>
-          </div>
-
-          <div class="empty-actions" id="empty-actions" hidden>
-            <button type="button" class="btn btn-light" id="btn-first"></button>
-            <button type="button" class="btn btn-outline-light" id="btn-demo-empty">Pokaż przykładowe dane</button>
-          </div>
-        </div>
-        <div class="hero-ring" id="ring"></div>
-      </section>
-
-      <!-- Dziś: to, co przyszło samo (Garmin), i dwa pola, które trzeba wpisać ręcznie. -->
-      <section class="today" id="today" aria-labelledby="today-title" hidden>
-        <div class="today-head">
-          <p class="today-date" id="today-date"></p>
-          <h2 id="today-title">Dziś</h2>
-        </div>
-        <div class="week-strip" id="week-strip"></div>
-
-        <div class="today-auto">
-          <h3 id="auto-title">Z zegarka</h3>
-          <ul class="auto-list" id="auto-list"></ul>
-          <p class="today-note" id="auto-note" hidden></p>
-        </div>
-
-        <form class="quick" id="quick-form" novalidate>
-          <h3>Do wpisania</h3>
-          <div class="quick-row">
-            <label for="q-kcal">Kalorie</label>
-            <div class="with-unit">
-              <input id="q-kcal" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="np. 2450">
-              <span class="unit">kcal</span>
-            </div>
-          </div>
-          <div class="quick-row">
-            <span class="quick-label" id="q-mood-label">Samopoczucie</span>
-            <div class="quick-moods" id="q-moods" role="group" aria-labelledby="q-mood-label">
-              <button type="button" class="qmood" data-mood="1" aria-pressed="false" aria-label="Źle" title="Źle">😫</button>
-              <button type="button" class="qmood" data-mood="2" aria-pressed="false" aria-label="Słabo" title="Słabo">😕</button>
-              <button type="button" class="qmood" data-mood="3" aria-pressed="false" aria-label="OK" title="OK">😐</button>
-              <button type="button" class="qmood" data-mood="4" aria-pressed="false" aria-label="Dobrze" title="Dobrze">🙂</button>
-              <button type="button" class="qmood" data-mood="5" aria-pressed="false" aria-label="Petarda" title="Petarda">🤩</button>
-            </div>
-          </div>
-          <p class="form-error" id="q-error" role="alert" hidden></p>
-          <div class="quick-actions">
-            <button type="submit" class="btn btn-primary" id="q-save">Zapisz dzień</button>
-            <button type="button" class="link" id="q-more">Więcej pól</button>
-            <button type="button" class="link" id="q-gym">Zapisz trening</button>
-          </div>
-        </form>
-        <p class="today-note" id="quick-readonly" hidden>Tylko podgląd. Żeby zapisywać, dodaj token w ustawieniach.</p>
-      </section>
+  <div class="page">
+    <div class="hud">
+      <p class="hud-line" id="today-line">// ładuję dane</p>
+      <span class="streak" id="streak" hidden></span>
     </div>
 
-    <div class="wrap">
-      <section class="tiles" id="tiles" data-panel="przeglad" aria-label="Kafelki. Stuknij, żeby zobaczyć szczegóły." hidden></section>
+    <div class="banner" id="banner" hidden>
+      <div class="banner-inner">
+        <p id="banner-text"></p>
+        <button type="button" class="banner-action" id="banner-action"></button>
+      </div>
+    </div>
 
-      <!-- Szczegóły do kafelków: każdy kafelek otwiera jedną kartę. -->
+    <main id="app">
+      <section class="card empty" id="empty" data-panel="przeglad" aria-labelledby="empty-title" hidden>
+        <p class="eyebrow">// pusty dziennik</p>
+        <h2 id="empty-title">Zacznij od dzisiejszego dnia</h2>
+        <p class="card-text">Kalorie i samopoczucie wpisujesz tutaj, wagę, sen i treningi dopisze Garmin albo Ty w „Więcej pól”.</p>
+        <div class="empty-actions">
+          <button type="button" class="btn btn-primary" id="btn-first">Dodaj pierwszy wpis</button>
+          <button type="button" class="btn btn-outline" id="btn-demo-empty">Pokaż przykładowe dane</button>
+        </div>
+      </section>
+
+      <div class="dash" id="dash" data-panel="przeglad" hidden>
+        <!-- 01: the goal. Percent of the way, one segment per kilogram, three numbers. -->
+        <section class="card c-progress" id="c-progress" aria-labelledby="h-progress">
+          <div class="card-head">
+            <h2 id="h-progress">Postęp celu</h2>
+            <button type="button" class="pill-chip" id="plan-chip" data-detail="d-weight"></button>
+          </div>
+          <div class="big-row">
+            <p class="big" id="pg-big">–</p>
+            <p class="big-label" id="pg-label"></p>
+          </div>
+          <div class="segbar" id="pg-bar" role="img"></div>
+          <div class="seg-scale" id="pg-scale"></div>
+          <div class="stat3" id="pg-stats"></div>
+        </section>
+
+        <!-- 02: today. What a watch can't know: calories and mood. -->
+        <section class="card c-today" id="today" aria-labelledby="today-title">
+          <div class="chip-row" id="today-chips"></div>
+          <h2 class="feature-title" id="today-title">Dziś</h2>
+          <p class="card-text" id="coach"></p>
+          <form class="quick" id="quick-form" novalidate>
+            <div class="inner-pills">
+              <div class="inner-pill">
+                <span class="ip-label" id="q-mood-label">Samopoczucie</span>
+                <div class="quick-moods" id="q-moods" role="group" aria-labelledby="q-mood-label">
+                  <button type="button" class="qmood" data-mood="1" aria-pressed="false" aria-label="Źle" title="Źle">😫</button>
+                  <button type="button" class="qmood" data-mood="2" aria-pressed="false" aria-label="Słabo" title="Słabo">😕</button>
+                  <button type="button" class="qmood" data-mood="3" aria-pressed="false" aria-label="OK" title="OK">😐</button>
+                  <button type="button" class="qmood" data-mood="4" aria-pressed="false" aria-label="Dobrze" title="Dobrze">🙂</button>
+                  <button type="button" class="qmood" data-mood="5" aria-pressed="false" aria-label="Petarda" title="Petarda">🤩</button>
+                </div>
+              </div>
+              <div class="inner-pill">
+                <label class="ip-label" for="q-kcal">Kalorie</label>
+                <div class="kcal-pill" id="kcal-pill">
+                  <i class="kcal-fill" id="kcal-fill" aria-hidden="true"></i>
+                  <input id="q-kcal" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="np. 2450">
+                  <span class="unit">kcal</span>
+                </div>
+              </div>
+            </div>
+            <p class="form-error" id="q-error" role="alert" hidden></p>
+            <button type="submit" class="btn-wide" id="q-save">Zapisz dzień</button>
+            <div class="quick-links">
+              <button type="button" class="link" id="q-more"><svg aria-hidden="true"><use href="#i-edit"/></svg>Więcej pól</button>
+              <button type="button" class="link" id="q-gym"><svg aria-hidden="true"><use href="#i-dumbbell"/></svg>Zapisz trening</button>
+            </div>
+          </form>
+          <p class="card-text readonly" id="quick-readonly" hidden>Tylko podgląd. Żeby zapisywać, dodaj token w ustawieniach.</p>
+        </section>
+
+        <!-- 03: the last seven days as pills, one metric at a time; a day's numbers underneath. -->
+        <section class="card c-activity" id="c-activity" aria-labelledby="h-activity">
+          <div class="card-head">
+            <h2 id="h-activity">Aktywność</h2>
+            <label class="pill-chip select-chip">
+              <svg aria-hidden="true"><use href="#i-weeks"/></svg>
+              <select id="act-metric" aria-label="Co pokazać na słupkach">
+                <option value="kcal">Kalorie</option>
+                <option value="protein">Białko</option>
+                <option value="sleep">Sen</option>
+                <option value="steps">Kroki</option>
+              </select>
+              <svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg>
+            </label>
+          </div>
+          <div class="big-row">
+            <p class="big" id="act-big">–</p>
+            <p class="big-label" id="act-label"></p>
+          </div>
+          <div class="pillbars" id="act-bars"></div>
+          <div class="inner-card" id="act-day">
+            <div class="inner-head">
+              <h3 id="act-day-title">Dziś</h3>
+              <button type="button" class="mini-btn" id="act-edit"><svg aria-hidden="true"><use href="#i-edit"/></svg><span>Edytuj</span></button>
+            </div>
+            <ul class="checklist" id="act-list"></ul>
+          </div>
+        </section>
+
+        <!-- 04: training days, three at a time, newest first. -->
+        <section class="card c-sessions" id="c-sessions" aria-labelledby="h-sessions">
+          <div class="card-head">
+            <h2 id="h-sessions">Treningi</h2>
+            <div class="pager">
+              <button type="button" class="round-btn" id="sess-prev" aria-label="Starsze treningi"><svg aria-hidden="true"><use href="#i-arrow-l"/></svg></button>
+              <span class="pager-label" id="sess-label">Ostatnie</span>
+              <button type="button" class="round-btn" id="sess-next" aria-label="Nowsze treningi"><svg aria-hidden="true"><use href="#i-arrow-r"/></svg></button>
+            </div>
+          </div>
+          <div class="sess-cards" id="sess-cards"></div>
+        </section>
+      </div>
+
+      <section class="tiles" id="tiles" data-panel="przeglad" aria-label="Szczegóły. Stuknij kafelek, żeby zobaczyć wykres." hidden></section>
+
       <div class="details" id="columns">
       <dialog class="detail" id="d-weight" aria-labelledby="h-weight">
         <button type="button" class="icon-btn detail-close" data-close aria-label="Zamknij">
@@ -385,9 +434,7 @@
           </div>
         </div>
       </section>
-    </div>
-  </main>
-    </div>
+    </main>
   </div>
 
   <dialog class="sheet" id="entry-sheet" aria-labelledby="entry-title">
@@ -641,7 +688,7 @@
             <div class="field span-2">
               <label for="g-trainings">Rodzaje treningów</label>
               <input id="g-trainings" autocomplete="off" spellcheck="false">
-              <p class="hint">Oddziel przecinkami. Kolejność ustala kolory: morski, koralowy, bursztynowy, zielony.</p>
+              <p class="hint">Oddziel przecinkami. Kolejność ustala kolory: limonka, cyjan, bursztyn, róż.</p>
             </div>
           </div>
           <p class="form-msg" id="goals-msg" role="status" hidden></p>

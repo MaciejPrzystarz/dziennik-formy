@@ -253,6 +253,18 @@
     return i < 0 ? gym[0] : gym[(i + 1) % gym.length];
   }
 
+  // Exercises newest first: ordered by the last session they were in, in that session's order.
+  function byRecent(all, list) {
+    const left = new Map(list.map((ex) => [ex.key, ex]));
+    const out = [];
+    for (let i = all.length - 1; i >= 0 && left.size; i--) {
+      all[i].items.forEach((it) => {
+        if (it.key && left.has(it.key)) { out.push(left.get(it.key)); left.delete(it.key); }
+      });
+    }
+    return out;
+  }
+
   // The last session of a training, for pre-filling the form.
   function lastOf(all, training, beforeDate) {
     const list = all.filter((s) => s.training === training && (!beforeDate || s.date < beforeDate));
@@ -267,6 +279,6 @@
 
   DF.workouts = {
     MAX_LINES, MAX_LINE, parseSets, formatSets, parseLine, formatLine, parseHeader, matchTraining, parseText,
-    keyOf, total, sessions, compare, lastBefore, withProgress, exercises, nextTraining, lastOf, summary, fmtKg
+    keyOf, total, sessions, compare, lastBefore, withProgress, exercises, byRecent, nextTraining, lastOf, summary, fmtKg
   };
 })(window.DF = window.DF || {});

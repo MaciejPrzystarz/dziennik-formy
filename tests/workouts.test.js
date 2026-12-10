@@ -77,6 +77,14 @@
     assert.equal(W.lastOf(all, 'Upper A').date, '2026-11-12');
   });
 
+  test('byRecent: exercises by their last session, newest first', () => {
+    const all = W.sessions([
+      { date: '2025-01-10', workout: ['Siady 110 - 3x5', 'Pull up 10 - 3x8'] },
+      { date: '2026-12-01', workout: ['M bench press 100 - 2x6', 'Pull up 25 - 3x5'] }
+    ]);
+    assert.deepEqual(W.byRecent(all, W.exercises(all)).map((x) => x.key), ['m bench press', 'pull up', 'siady']);
+  });
+
   test('store: workout kept as lines, after Garmin, before the note', () => {
     const e = store.cleanEntry({ date: '2026-11-19', note: 'ok', workout: ['  Pull up 20 -  2x6 ', '', 5, 'Squat 100 - 3x5'], steps: 9000, training: 'Upper B' });
     assert.deepEqual(e.workout, ['Pull up 20 - 2x6', 'Squat 100 - 3x5']);

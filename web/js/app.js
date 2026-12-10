@@ -13,6 +13,7 @@
 
   const WEEKDAYS_LONG = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
   const TRAINING_COLORS = ['lime', 'cyan', 'amber', 'pink', 'violet', 'white'];
+  const EX_RECENT_DAYS = 42; // the gym tab's exercise list: done in the last 6 weeks
   const SEEN_PREFIX = 'dziennik-formy.seen:';
   const RANGE_KEY = 'dziennik-formy.range';
   const METRIC_KEY = 'dziennik-formy.metric';
@@ -31,6 +32,7 @@
     deleteArmed: false,
     deleteTimer: 0,
     sessionLimit: 8,
+    exAll: false, // the gym tab lists every exercise, not just the recent ones
     metric: 'kcal', // what the activity pills show
     pick: null, // the day picked on the activity pills
     pickManual: false, // true once a pill was tapped; otherwise the pick follows the data
@@ -1031,7 +1033,15 @@
     }).join('');
     $('#btn-sessions-more').hidden = list.length <= ui.sessionLimit;
 
-    $('#ex-list').innerHTML = vm.exercises.map((ex) => {
+    // Newest first; exercises not done for EX_RECENT_DAYS hide behind a button (years of notes = hundreds of names).
+    const ordered = W.byRecent(vm.gym, vm.exercises);
+    const since = U.addDays(vm.gym[vm.gym.length - 1].date, -EX_RECENT_DAYS);
+    const recent = ordered.filter((ex) => ex.last.date >= since);
+    const older = ordered.length - recent.length;
+    const more = $('#btn-ex-more');
+    more.hidden = older === 0;
+    more.textContent = ui.exAll ? 'Tylko ostatnie 6 tygodni' : `Pokaż starsze ćwiczenia (${older})`;
+    $('#ex-list').innerHTML = (ui.exAll ? ordered : recent).map((ex) => {
       const last = ex.last;
       const lastText = `${last.kg != null ? `${W.fmtKg(last.kg)} kg · ` : ''}${W.formatSets(last.reps)}`;
       const best = ex.best.kg != null ? `rekord ${W.fmtKg(ex.best.kg)} kg` : `rekord ${W.total(ex.best.reps)} powt.`;
@@ -1235,6 +1245,7 @@
     $('#btn-gym').addEventListener('click', () => openGym());
     $('#q-gym').addEventListener('click', () => openGym());
     $('#btn-sessions-more').addEventListener('click', () => { ui.sessionLimit += 10; renderGym(ui.vm); });
+    $('#btn-ex-more').addEventListener('click', () => { ui.exAll = !ui.exAll; renderGym(ui.vm); });
     $('#sessions').addEventListener('click', (ev) => {
       const b = ev.target.closest('.session');
       if (b) openGym(b.dataset.date);

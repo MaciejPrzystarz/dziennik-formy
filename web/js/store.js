@@ -713,7 +713,8 @@
     const inWeek = merged.data.entries.filter((e) => e.date >= win.start && e.date <= win.end).length;
     const older = merged.days.filter((d) => d < win.start);
     const parts = [`${inWeek} ${U.plural(inWeek, 'dzień', 'dni', 'dni')} z wpisem`];
-    if (older.length) parts.push(`poprawki: ${older.join(', ')}`);
+    if (older.length > 5) parts.push(`poprawki: ${older.length} dni, ${older[0]} – ${older[older.length - 1]}`);
+    else if (older.length) parts.push(`poprawki: ${older.join(', ')}`);
     if (merged.settings) parts.push('cele');
     return `log: tydzień ${win.start} – ${win.end} (${parts.join(', ')})`;
   }

@@ -152,6 +152,9 @@
     assert.ok(m.settings && m.changed);
     assert.equal(store.weeklyMessage({ start: '2026-10-04', end: '2026-10-10' }, m),
       'log: tydzień 2026-10-04 – 2026-10-10 (2 dni z wpisem, poprawki: 2026-10-01, 2026-10-02, cele)');
+    const many = { data: { entries: [] }, days: ['2025-01-07', '2025-02-01', '2025-03-01', '2025-04-01', '2025-05-01', '2026-10-01'] };
+    assert.equal(store.weeklyMessage({ start: '2026-10-04', end: '2026-10-10' }, many),
+      'log: tydzień 2026-10-04 – 2026-10-10 (0 dni z wpisem, poprawki: 6 dni, 2025-01-07 – 2026-10-01)');
 
     const again = store.weeklyMerge(m.data, staged, '2026-10-10');
     assert.ok(!again.changed, 'second run on the same Sunday changes nothing');

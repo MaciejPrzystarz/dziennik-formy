@@ -21,7 +21,7 @@ Przykłady: „dziś 84,2, 2450 kcal, Upper A, 4/5”, „wczoraj rower 40 km, s
   `    {"date": "2026-09-28", "weight": 84.2, "kcal": 2450, "protein": 160, "fat": 70, "carbs": 290, "training": "Upper A", "mood": 4, "sleep": 7.5, "sleepScore": 82, "note": "..."}`
 - Kolejność kluczy: `date`, `weight`, `kcal`, `protein`, `fat`, `carbs`, `training`, `mood`, `sleep`, `sleepScore`, potem pola
   z Garmina (`steps`, `restingHr`, `stress`, `bodyBatteryHigh`, `bodyBatteryLow`, `hrv`, `hrvStatus`, `vo2max`, `activity`),
-  na końcu `note`. Brak wartości = brak klucza (bez `null` i pustych napisów).
+  potem `workout`, na końcu `note`. Brak wartości = brak klucza (bez `null` i pustych napisów).
 - `date`: `RRRR-MM-DD`.
 - `weight`: kg, liczba z kropką, maks. 2 miejsca po przecinku („84,2” → `84.2`).
 - `kcal`: liczba całkowita.
@@ -35,6 +35,12 @@ Przykłady: „dziś 84,2, 2450 kcal, Upper A, 4/5”, „wczoraj rower 40 km, s
 - `sleep`: jakość snu, czyli ile godzin: liczba z kropką, 0–24, maks. 2 miejsca po przecinku („7,5 h” → `7.5`, „7 h 20 min” → `7.33`).
 - `sleepScore`: ocena snu 0–100, liczba całkowita („sen 82/100”, „ocena snu 82” → `82`).
 - `note`: krótko, maks. 280 znaków (np. rekord, dystans roweru).
+- `workout`: trening na siłowni, lista napisów, jedno ćwiczenie na napis, w formacie z notatek użytkownika:
+  `nazwa ciężar - serie`, np. `["Pull up 20 - 2x6, 1x5", "DB side delts 14 (!) - 1x9, 1x8", "Dips - 12, 10"]`.
+  Ciężar w kg z przecinkiem („22,5”), bez ciężaru przy ćwiczeniu bez obciążenia. `2x6` to dwie serie po 6, sama liczba
+  to jedna seria. `(!)` zostaw, jeśli jest. Grupuj jednakowe serie: „1x8, 1x8” → „2x8”. Gdy użytkownik wkleja trening
+  z notatek („19.11 (upper B)” w pierwszej linii, potem ćwiczenia), data i trening są z pierwszej linii (rok: ostatni,
+  który nie jest w przyszłości): ustaw `workout` i `training` tego dnia, resztę wpisu zostaw. Maks. 40 linii po 120 znaków.
 - Pola z Garmina wpisuje synchronizacja (niżej, „Garmin”). Z czatu ich nie zmieniaj, chyba że użytkownik wprost o to prosi:
   `steps` kroki, `restingHr` tętno spoczynkowe (bpm), `stress` średni stres 0–100, `bodyBatteryHigh` / `bodyBatteryLow`
   Body Battery najwyżej / najniżej w ciągu dnia 0–100, `hrv` średnie HRV z nocy (ms), `hrvStatus` status HRV
@@ -49,6 +55,8 @@ Przykłady: „dziś 84,2, 2450 kcal, Upper A, 4/5”, „wczoraj rower 40 km, s
 - Wpis: `log: 2026-09-28 (84.2 kg, 2450 kcal, B 160 g, T 70 g, W 290 g, Upper A, 4/5, 7.5 h snu, sen 82/100)`: pola, które ma
   wpis, w tej kolejności.
 - Usunięcie: `log: usuń 2026-09-28`
+- Trening: `trening: 2026-11-19 (Upper B, 9 ćwiczeń)`, kilka dni naraz: `trening: 2026-11-12, 2026-11-19 (2 treningi)`,
+  usunięcie samego treningu: `trening: usuń 2026-11-19`.
 - Cele: `settings: cel 78 kg do 2027-03-31, 2450 kcal, B 160 g, T 70 g, W 290 g, 4 treningi/tydz.` (cele makro tylko te, które są).
 - Dane: gałąź `bufor`. Zmieniaj tylko `data/health.json`, chyba że użytkownik prosi o zmiany w aplikacji. Zmiany aplikacji
   (`web/`, `tests/`, `scripts/`, `.github/`) idą na `main` jak dotąd.
@@ -82,7 +90,8 @@ w `web/js/store.js`). Commit: `garmin: 2026-10-08, 2026-10-09`. Zasady:
 
 W niedzielę o 10:00 (Europe/Warsaw) zaplanowane zadanie czyta `data/health.json` z gałęzi `bufor` i wysyła jeden mail
 z podsumowaniem tego samego tygodnia co commit (niedziela–sobota), bez ponowień. Oprócz liczb (waga, kalorie i makro
-wobec celów, treningi wobec `weeklyTrainings`, sen, samopoczucie, dane z Garmina) wyciąga wnioski: czyta notatki (`note`) z każdego dnia,
+wobec celów, treningi wobec `weeklyTrainings`, sen, samopoczucie, dane z Garmina, siła z `workout`: które ćwiczenia
+poszły w górę lub w dół wobec poprzedniego razu) wyciąga wnioski: czyta notatki (`note`) z każdego dnia,
 łączy je z danymi, szuka zależności (sen, treningi, kalorie, waga dzień po dniu), porównuje z poprzednimi tygodniami
 i daje 1–2 konkretne działania na kolejny tydzień. Dlatego warto w `note` pisać, jak poszedł dzień. Tylko czyta dane:
 nic nie zapisuje w repo.

@@ -35,8 +35,12 @@
   const FORM_FIELDS = ['weight', 'kcal', 'protein', 'fat', 'carbs', 'training', 'mood', 'sleep', 'sleepScore', 'note'];
   // Filled by the Garmin sync (scripts/garmin_fetch.py), read-only in the app.
   const GARMIN_FIELDS = ['steps', 'restingHr', 'stress', 'bodyBatteryHigh', 'bodyBatteryLow', 'hrv', 'hrvStatus', 'vo2max', 'activity'];
-  // Key order in the file: what you log, then Garmin's numbers, the note last.
-  const ENTRY_FIELDS = [...FORM_FIELDS.filter((k) => k !== 'note'), ...GARMIN_FIELDS, 'note'];
+  // Gym session as written in the notes app, one exercise per line: "Pull up 20 - 2x6, 1x5"
+  // (web/js/workouts.js reads it). Saved from its own form, so the entry form never touches it.
+  const WORKOUT_LINES = 40;
+  const WORKOUT_LINE = 120;
+  // Key order in the file: what you log, then Garmin's numbers, the gym session, the note last.
+  const ENTRY_FIELDS = [...FORM_FIELDS.filter((k) => k !== 'note'), ...GARMIN_FIELDS, 'workout', 'note'];
   const HRV_STATUSES = ['balanced', 'unbalanced', 'low', 'poor'];
 
   // Valid ranges, shared by the file parser and the forms so both accept the same values.
@@ -143,6 +147,13 @@
     const vo2 = U.parseNumber(raw.vo2max);
     if (vo2 != null && vo2 >= LIMITS.vo2max[0] && vo2 <= LIMITS.vo2max[1]) e.vo2max = Math.round(vo2 * 10) / 10;
     if (typeof raw.activity === 'string' && raw.activity.trim()) e.activity = raw.activity.trim().slice(0, 200);
+    if (Array.isArray(raw.workout)) {
+      const lines = raw.workout
+        .filter((x) => typeof x === 'string' && x.trim())
+        .map((x) => x.trim().replace(/\s+/g, ' ').slice(0, WORKOUT_LINE))
+        .slice(0, WORKOUT_LINES);
+      if (lines.length) e.workout = lines;
+    }
     if (typeof raw.note === 'string' && raw.note.trim()) e.note = raw.note.trim().slice(0, 280);
     Object.keys(raw).forEach((k) => {
       if (k === 'date' || ENTRY_FIELDS.includes(k)) return;
@@ -167,8 +178,10 @@
     return data;
   }
 
+  // Lists (the gym session) with a space after each comma, like the rest of the line.
+  const inlineValue = (v) => (Array.isArray(v) ? `[${v.map((x) => JSON.stringify(x)).join(', ')}]` : JSON.stringify(v));
   const inlineJson = (obj, keys) =>
-    '{' + keys.map((k) => `${JSON.stringify(k)}: ${JSON.stringify(obj[k])}`).join(', ') + '}';
+    '{' + keys.map((k) => `${JSON.stringify(k)}: ${inlineValue(obj[k])}`).join(', ') + '}';
 
   function entryKeys(e) {
     return ['date',
@@ -515,6 +528,37 @@
     }, (next) => entryMessage(next.entries.find((e) => e.date === date), date));
   }
 
+  // Gym sessions: [{ date, training, lines }], one commit for all of them (a whole pasted note).
+  // Sets `workout` and, when given, `training`; empty `lines` removes the session but keeps the day.
+  function saveWorkouts(days) {
+    const list = (days || []).filter((d) => d && U.isValidKey(d.date));
+    if (!list.length) return Promise.resolve({ url: null, unchanged: true });
+    return commit((data) => {
+      list.forEach((d) => {
+        const i = data.entries.findIndex((e) => e.date === d.date);
+        const e = i >= 0 ? data.entries[i] : { date: d.date };
+        const lines = (d.lines || []).filter((x) => typeof x === 'string' && x.trim());
+        if (lines.length) e.workout = lines;
+        else delete e.workout;
+        if (d.training) e.training = d.training;
+        if (i >= 0) data.entries[i] = e;
+        else data.entries.push(e);
+      });
+      return data;
+    }, workoutMessage(list));
+  }
+
+  function workoutMessage(days) {
+    const n = (d) => (d.lines || []).length;
+    if (days.length === 1) {
+      const d = days[0];
+      if (!n(d)) return `trening: usuń ${d.date}`;
+      return `trening: ${d.date} (${d.training ? `${d.training}, ` : ''}${n(d)} ${U.plural(n(d), 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')})`;
+    }
+    const dates = days.map((d) => d.date).sort();
+    return `trening: ${dates.join(', ')} (${days.length} ${U.plural(days.length, 'trening', 'treningi', 'treningów')})`;
+  }
+
   function deleteEntry(date) {
     return commit((data) => {
       data.entries = data.entries.filter((e) => e.date !== date);
@@ -737,6 +781,23 @@
     note((e) => e.kcal >= 3000 && idx(e) >= 25, 'Wesele u znajomych.');
     note((e) => e.training === 'Rower' && idx(e) >= 40, 'Rower 48 km, spokojne tempo.');
     note((e) => e.training === 'Upper B' && idx(e) >= 55, 'Wyciskanie 80 kg × 6.');
+    // Gym notes for the strength days, slowly getting stronger.
+    const PLANS = {
+      'Upper A': [['Pull up', 10, 2.5, 6], ['M bench press', 80, 2.5, 8], ['CSR', 110, 5, 8], ['DB side delts', 10, 1, 10], ['C triceps pushdown', 40, 2.5, 10], ['Allahy', 50, 5, 10]],
+      Lower: [['Squat', 90, 2.5, 6], ['RDL', 90, 5, 8], ['Leg press', 160, 10, 10], ['Leg curl', 50, 2.5, 10], ['Calves', 80, 5, 12]],
+      'Upper B': [['Lat pulldown', 70, 2.5, 8], ['M bench press', 80, 2.5, 8], ['C lats pullover', 45, 2.5, 8], ['DB side delts', 10, 1, 10], ['DB incline biceps', 14, 1, 8], ['C overhead triceps', 45, 2.5, 8]]
+    };
+    entries.forEach((e) => {
+      const plan = PLANS[e.training];
+      if (!plan || e.date === end) return;
+      const week = Math.floor(idx(e) / 7);
+      e.workout = plan.map(([name, kg, step, reps], k) => {
+        const w = kg + step * Math.floor((week + k) / 3);
+        const top = reps + ((week + k) % 3);
+        const sets = top > reps ? `1x${top}, 1x${top - 1}` : `2x${top}`;
+        return `${name} ${String(w).replace('.', ',')} - ${sets}`;
+      });
+    });
     return normalize({ settings, entries });
   }
 
@@ -755,7 +816,7 @@
 
   DF.store = {
     DEFAULT_SETTINGS, ENTRY_FIELDS, MACRO_TARGETS, LIMITS, StoreError, state,
-    load, canWrite, upsertEntry, deleteEntry, saveSettings, enterDemo, exitDemo,
+    load, canWrite, upsertEntry, deleteEntry, saveSettings, saveWorkouts, workoutMessage, enterDemo, exitDemo,
     getConfig, saveConfig, clearConfig, getToken, setToken, clearToken, fileUrl,
     normalize, normalizeSettings, cleanEntry, serialize, parse, entryMessage, settingsMessage, demoData,
     weekWindow, weeklyMerge, weeklyMessage,

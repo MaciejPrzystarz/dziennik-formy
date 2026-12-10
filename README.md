@@ -14,6 +14,7 @@ web/                          aplikacja (tylko to publikuje GitHub Pages)
   config.js                   owner/repo z danymi (MaciejPrzystarz/dziennik-formy)
 data/health.json              dane, jedyne źródło prawdy
 tests/                        testy obliczeń i formatu danych (index.html w przeglądarce, run.mjs w Node)
+web/js/workouts.js            odczyt treningów zapisanych jak w notatkach
 CLAUDE.md                     zasady edycji danych dla Claude'a
 .github/workflows/pages.yml   deploy web/ na GitHub Pages
 .github/workflows/tests.yml   testy przy każdej zmianie w web/js/ i tests/
@@ -106,9 +107,23 @@ Gdy Garmin przez ponad 30 dni nie był synchronizowany albo workflow pisze o bł
 }
 ```
 
-Jeden wpis na dzień. Wszystkie pola poza `date` są opcjonalne. `mood`: 1 źle, 2 słabo, 3 OK, 4 dobrze, 5 petarda.
+Jeden wpis na dzień. Wszystkie pola poza `date` są opcjonalne. Trening na siłowni siedzi w tym samym wpisie, w polu
+`workout`, w formacie z notatek: `"workout": ["Pull up 20 - 2x6, 1x5", "M bench press 90 - 2x8"]`. Dzięki temu idzie
+do repo tą samą drogą co reszta: zapis na `bufor`, raz w tygodniu jeden commit na `main`. `mood`: 1 źle, 2 słabo, 3 OK, 4 dobrze, 5 petarda.
 `sleep`: godziny snu (np. 7.5), `sleepScore`: ocena snu 0–100. `protein`, `fat`, `carbs`: gramy białka, tłuszczów
 i węglowodanów. Cele makro (`proteinTarget`, `fatTarget`, `carbsTarget`) są opcjonalne.
+
+## Siłownia
+
+Zakładka Siłownia → Zapisz trening. Ćwiczenia wpisuje się tak jak w notatkach, jedno na linię: `Pull up 20 - 2x6, 1x5`
+(nazwa, ciężar w kg, myślnik, serie; `(!)` zostaje). Można wkleić całą notatkę z datami (`19.11 (upper B)` w pierwszej
+linii): każdy trening trafi na swój dzień, wszystko w jednym zapisie.
+
+- Formularz podpowiada następny trening z rotacji (Upper A → Lower → Upper B, rower pomijany) i wpisuje ćwiczenia
+  z ostatniego razu: zostaje poprawić ciężary i serie.
+- Przy każdym ćwiczeniu widać, co było ostatnio, i zmianę: najpierw ciężar, przy tym samym ciężarze suma powtórzeń.
+- Lista ćwiczeń: ostatni wynik, rekord, wykres ciężaru i powtórzeń w kolejnych treningach.
+- Linie, których nie da się odczytać, zapisują się jako zwykły tekst (oznaczone w podglądzie).
 
 ## Jak liczone są wskaźniki
 

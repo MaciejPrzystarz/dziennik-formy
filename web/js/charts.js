@@ -317,5 +317,57 @@
     return true;
   }
 
-  DF.charts = { setup, weight, kcal, macro, sleep, sleepScore, chartDays };
+  // One exercise over its sessions: weight as a line, total reps as bars on their own axis.
+  // `history`: [{ date, kg, reps }], oldest first. Bodyweight exercises (no kg) show reps only.
+  function exercise(canvas, history) {
+    const c = colors();
+    const days = history.map((h) => h.date);
+    const kg = history.map((h) => (h.kg == null ? null : h.kg));
+    const reps = history.map((h) => h.reps.reduce((a, b) => a + b, 0));
+    const hasKg = kg.some((v) => v != null);
+    const options = base(c, days);
+    options.scales.x.ticks.maxTicksLimit = window.innerWidth < 640 ? 4 : 7;
+    options.scales.y.display = hasKg;
+    options.scales.y.ticks.callback = (v) => `${U.fmt1(v).replace(',0', '')} kg`;
+    if (hasKg) {
+      const vals = kg.filter((v) => v != null);
+      const span = Math.max(...vals) - Math.min(...vals);
+      const pad = Math.max(2.5, span * 0.4);
+      options.scales.y.beginAtZero = false; // a bar chart starts at 0 by default, which flattens the line
+      options.scales.y.min = Math.max(0, Math.floor((Math.min(...vals) - pad) / 2.5) * 2.5);
+      options.scales.y.max = Math.ceil((Math.max(...vals) + pad) / 2.5) * 2.5;
+    }
+    options.scales.y2 = {
+      position: 'right',
+      beginAtZero: true,
+      suggestedMax: Math.max(...reps) * 1.6,
+      grid: { display: false },
+      border: { display: false },
+      ticks: { color: c.muted, padding: 6, precision: 0 }
+    };
+    options.plugins.tooltip.callbacks.label = (item) => {
+      const h = history[item.dataIndex];
+      if (item.dataset.type === 'line') return ` ${U.fmt1(item.parsed.y).replace(',0', '')} kg`;
+      return ` ${DF.workouts.formatSets(h.reps)} (${item.parsed.y} powt.)`;
+    };
+    draw(canvas, {
+      type: 'bar',
+      data: {
+        labels: days,
+        datasets: [
+          {
+            type: 'line', label: 'Ciężar', data: kg, yAxisID: 'y', borderColor: c.red, backgroundColor: c.red,
+            borderWidth: 3, tension: 0.25, pointRadius: 4, pointHoverRadius: 6, spanGaps: true, order: 0, hidden: !hasKg
+          },
+          {
+            type: 'bar', label: 'Powtórzenia', data: reps, yAxisID: 'y2', backgroundColor: c.blue,
+            borderRadius: 4, maxBarThickness: 22, categoryPercentage: 0.7, order: 1
+          }
+        ]
+      },
+      options
+    }, history.length > 0);
+  }
+
+  DF.charts = { setup, weight, kcal, macro, sleep, sleepScore, exercise, chartDays };
 })(window.DF = window.DF || {});

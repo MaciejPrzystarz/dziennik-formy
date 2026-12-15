@@ -346,6 +346,7 @@
     {"date": "2026-12-11", "sleep": 6.25, "sleepScore": 68, "steps": 9499, "restingHr": 67, "stress": 26, "bodyBatteryHigh": 40, "bodyBatteryLow": 8, "hrv": 21},
     {"date": "2026-12-12", "steps": 5147, "restingHr": 70, "stress": 33, "bodyBatteryHigh": 78, "bodyBatteryLow": 32},
     {"date": "2026-12-13", "steps": 3352, "restingHr": 67, "stress": 22, "bodyBatteryHigh": 73, "bodyBatteryLow": 36},
-    {"date": "2026-12-14", "sleep": 5.95, "sleepScore": 76, "steps": 7891, "restingHr": 53, "stress": 21, "bodyBatteryHigh": 100, "bodyBatteryLow": 36, "hrv": 64}
+    {"date": "2026-12-14", "sleep": 5.95, "sleepScore": 76, "steps": 7891, "restingHr": 53, "stress": 21, "bodyBatteryHigh": 100, "bodyBatteryLow": 36, "hrv": 64},
+    {"date": "2026-12-15", "weight": 85.9}
   ]
 }

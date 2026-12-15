@@ -456,6 +456,24 @@
           <p class="g-sync" id="g-sync"></p>
         </div>
 
+        <!-- One day from the watch: a month calendar to pick it, everything about it beside. -->
+        <section class="card g-day" aria-labelledby="h-g-day">
+          <div class="g-cal">
+            <div class="g-cal-head">
+              <button type="button" class="icon-btn" id="g-cal-prev" aria-label="Poprzedni miesiąc"><svg aria-hidden="true"><use href="#i-arrow-l"/></svg></button>
+              <p class="g-cal-title" id="g-cal-title" aria-live="polite"></p>
+              <button type="button" class="icon-btn" id="g-cal-next" aria-label="Następny miesiąc"><svg aria-hidden="true"><use href="#i-arrow-r"/></svg></button>
+            </div>
+            <div class="g-cal-wd" aria-hidden="true"><span>nd</span><span>pn</span><span>wt</span><span>śr</span><span>czw</span><span>pt</span><span>sob</span></div>
+            <div class="g-cal-grid" id="g-cal"></div>
+            <div class="g-cal-foot">
+              <span class="lg"><i class="g-cal-dot" aria-hidden="true"></i>dane z zegarka</span>
+              <button type="button" class="chip" id="g-cal-today">Dziś</button>
+            </div>
+          </div>
+          <div class="g-dayview" id="g-dayview" aria-live="polite"></div>
+        </section>
+
         <div class="g-kpis" id="g-kpis"></div>
 
         <div class="g-charts">

@@ -38,6 +38,8 @@
     pickManual: false, // true once a pill was tapped; otherwise the pick follows the data
     sessPage: 0, // page of the trainings card, 0 = newest
     gRange: 30, // days on the Garmin page
+    gDay: null, // the day shown on the Garmin page's calendar card
+    gMonth: null, // first day of the month that calendar shows
     gym: { editDate: null, touched: false, prefill: null, armed: false, timer: 0 },
     quickDirty: false // the quick form on the today card has typing that isn't saved yet
   };
@@ -950,6 +952,7 @@
       }).join('')
       : '<li class="g-act-empty">Brak aktywności nagranych zegarkiem w tym okresie. Rower, bieg czy siłownia nagrane w zegarku pojawią się tutaj same.</li>';
 
+    renderGarminDay(vm);
     renderGarminDetail(vm);
   }
 
@@ -1001,6 +1004,132 @@
     $('#mood-caption').textContent = now == null
       ? 'Brak ocen z ostatniego tygodnia.'
       : `Średnia z 7 dni: ${U.fmt1(now)}${before != null ? `, tydzień wcześniej: ${U.fmt1(before)}` : ''}.`;
+  }
+
+  // ---------- Garmin: one day, picked on a month calendar ----------
+
+  const monthStart = (key) => `${key.slice(0, 8)}01`;
+  function addMonths(key, n) {
+    const d = U.fromKey(monthStart(key));
+    d.setMonth(d.getMonth() + n);
+    return U.toKey(d);
+  }
+
+  // Today when the watch already sent it, otherwise the last day it did.
+  function garminDefaultDay(vm) {
+    if (hasGarmin(vm.byDate.get(vm.today))) return vm.today;
+    const last = S.sorted(vm.entries).filter((e) => e.date <= vm.today && hasGarmin(e)).pop();
+    return last ? last.date : vm.today;
+  }
+
+  function renderGarminDay(vm) {
+    if (!ui.gDay || ui.gDay > vm.today) {
+      ui.gDay = garminDefaultDay(vm);
+      ui.gMonth = monthStart(ui.gDay);
+    }
+    if (!ui.gMonth) ui.gMonth = monthStart(ui.gDay);
+    const first = ui.gMonth;
+    const firstEntry = S.sorted(vm.entries)[0];
+    $('#g-cal-title').textContent = U.monthTitle(first);
+    $('#g-cal-next').disabled = first >= monthStart(vm.today);
+    $('#g-cal-prev').disabled = !!firstEntry && first <= monthStart(firstEntry.date);
+
+    const lead = U.fromKey(first).getDay(); // Sunday first, like the app's weeks
+    const cells = [];
+    for (let i = 0; i < lead; i++) cells.push('<span class="g-cal-cell is-pad" aria-hidden="true"></span>');
+    U.dayRange(first, U.addDays(addMonths(first, 1), -1)).forEach((key) => {
+      const e = vm.byDate.get(key);
+      const g = hasGarmin(e);
+      const cls = ['g-cal-cell'];
+      if (key === vm.today) cls.push('is-today');
+      if (g) cls.push('has-g');
+      const label = `${U.fmtLong(key, true)}${g ? ', dane z zegarka' : ''}${e && S.isTraining(e) ? `, ${e.training}` : ''}`;
+      cells.push(`<button type="button" class="${cls.join(' ')}" data-date="${key}" aria-pressed="${key === ui.gDay}"` +
+        `${key > vm.today ? ' disabled' : ''} aria-label="${esc(label)}"><span>${U.fromKey(key).getDate()}</span>` +
+        `${g ? '<i class="g-cal-dot" aria-hidden="true"></i>' : ''}</button>`);
+    });
+    $('#g-cal').innerHTML = cells.join('');
+    $('#g-cal-today').setAttribute('aria-pressed', String(ui.gDay === vm.today));
+    renderGarminDayView(vm, ui.gDay);
+  }
+
+  function renderGarminDayView(vm, key) {
+    const e = vm.byDate.get(key) || {};
+    const num = (k) => (typeof e[k] === 'number' ? e[k] : null);
+    // The 30 days before this one, as a yardstick for each number.
+    const before = U.dayRange(U.addDays(key, -30), U.addDays(key, -1));
+    const usual = (k) => mean(numbersOf(vm, before, k));
+    const vs = (k, v, fmt, better) => {
+      const u = usual(k);
+      if (v == null || u == null) return '';
+      const diff = v - u;
+      if (Math.abs(diff) < 0.5) return `<span class="g-vs">jak zwykle (${fmt(u)})</span>`;
+      const good = better === 'up' ? diff > 0 : diff < 0;
+      return `<span class="g-vs is-${good ? 'good' : 'bad'}">${diff > 0 ? '▲' : '▼'} ${fmt(Math.abs(diff))} wobec śr. 30 dni</span>`;
+    };
+    const stat = (icon, accent, label, value, sub, extra = '') =>
+      `<div class="g-stat is-${accent}"><p class="g-stat-label"><svg aria-hidden="true"><use href="#${icon}"/></svg>${label}</p>` +
+      `<p class="g-stat-value">${value}</p>${sub ? `<p class="g-stat-sub">${sub}</p>` : ''}${extra}</div>`;
+
+    const stats = [];
+    const sleep = num('sleep');
+    const score = num('sleepScore');
+    if (sleep != null || score != null) {
+      stats.push(stat('i-moon', 'cyan', 'Sen', sleep != null ? `${U.fmtHours(sleep)}<small>h</small>` : '–',
+        score != null ? `ocena ${score}/100` : '', vs('sleep', sleep, (x) => `${U.fmtHours(Math.round(x * 10) / 10)} h`, 'up')));
+    }
+    const steps = num('steps');
+    if (steps != null) {
+      stats.push(stat('i-steps', 'lime', 'Kroki', U.fmtInt(steps),
+        steps >= STEPS_GOAL ? 'cel osiągnięty' : `${Math.round((steps / STEPS_GOAL) * 100)}% celu ${U.fmtInt(STEPS_GOAL)}`,
+        meter(Math.min(1, steps / STEPS_GOAL)) + vs('steps', steps, U.fmtInt, 'up')));
+    }
+    const hr = num('restingHr');
+    if (hr != null) stats.push(stat('i-heart', 'pink', 'Tętno spocz.', `${hr}<small>ud./min</small>`, '', vs('restingHr', hr, U.fmtInt, 'down')));
+    const hrv = num('hrv');
+    if (hrv != null || e.hrvStatus) {
+      stats.push(stat('i-insight', 'violet', 'HRV nocą', hrv != null ? `${hrv}<small>ms</small>` : '–',
+        e.hrvStatus ? `status: ${HRV_LABELS[e.hrvStatus] || e.hrvStatus}` : '', vs('hrv', hrv, U.fmtInt, 'up')));
+    }
+    const bbHi = num('bodyBatteryHigh');
+    const bbLo = num('bodyBatteryLow');
+    if (bbHi != null || bbLo != null) {
+      stats.push(stat('i-battery', 'cyan', 'Body Battery', `${bbHi != null ? bbHi : '–'}<small>→ ${bbLo != null ? bbLo : '–'}</small>`,
+        'najwyżej → najniżej', (bbHi != null ? meter(bbHi / 100) : '') + vs('bodyBatteryHigh', bbHi, U.fmtInt, 'up')));
+    }
+    const stress = num('stress');
+    if (stress != null) stats.push(stat('i-bolt', 'amber', 'Stres', `${stress}<small>/100</small>`, `poziom: ${STRESS_LEVEL(stress)}`, vs('stress', stress, U.fmtInt, 'down')));
+    const vo2 = num('vo2max');
+    if (vo2 != null) stats.push(stat('i-heart', 'lime', 'VO2max', U.fmt1(vo2), ''));
+
+    const acts = e.activity ? String(e.activity).split(/;\s*/).filter(Boolean) : [];
+    const journal = [];
+    if (typeof e.weight === 'number') journal.push(`<span class="chip-o is-lime">${U.fmtWeight(e.weight)} kg</span>`);
+    if (typeof e.kcal === 'number') journal.push(`<span class="chip-o is-amber">${U.fmtInt(e.kcal)} kcal</span>`);
+    if (S.hasMacros(e)) journal.push(`<span class="chip-o">${esc(macroLine(e))}</span>`);
+    if (S.isTraining(e)) journal.push(`<span class="chip-o is-cyan">${esc(e.training)}</span>`);
+    if (Array.isArray(e.workout) && e.workout.length) {
+      const n = e.workout.length;
+      journal.push(`<span class="chip-o">${n} ${U.plural(n, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}</span>`);
+    }
+    if (e.mood) journal.push(`<span class="chip-o">${S.MOODS[e.mood].emoji} ${esc(S.MOODS[e.mood].label)}</span>`);
+
+    const rel = U.diffDays(key, vm.today);
+    const when = rel === 0 ? 'dziś' : rel === 1 ? 'wczoraj' : `${rel} dni temu`;
+    const writable = store.canWrite();
+    $('#g-dayview').innerHTML =
+      `<div class="card-head"><div><p class="eyebrow">// ${esc(when)}</p>` +
+      `<h3 id="h-g-day">${esc(capitalize(WEEKDAYS_LONG[U.weekdayIndex(key)]))}, ${esc(U.fmtLong(key))}</h3></div>` +
+      (writable ? `<button type="button" class="link" data-edit-day="${key}"><svg aria-hidden="true"><use href="#i-edit"/></svg>Edytuj dzień</button>` : '') +
+      '</div>' +
+      (stats.length
+        ? `<div class="g-stats">${stats.join('')}</div>`
+        : '<p class="g-day-empty">Zegarek nic nie przysłał z tego dnia. Wybierz w kalendarzu dzień z kropką.</p>') +
+      (acts.length ? `<div class="g-day-row"><p class="g-day-label">Aktywności</p><div>${acts.map((x) => `<span class="g-act">${esc(x)}</span>`).join('')}</div></div>` : '') +
+      (journal.length || e.note
+        ? `<div class="g-day-row"><p class="g-day-label">Z dziennika</p><div class="g-day-chips">${journal.join('')}</div>` +
+          `${e.note ? `<p class="g-day-note">„${esc(e.note)}”</p>` : ''}</div>`
+        : '');
   }
 
   // ---------- gym ----------
@@ -2248,6 +2377,29 @@
       try { localStorage.setItem(G_RANGE_KEY, String(ui.gRange)); } catch (_) { /* ignore */ }
       renderGarminPage(ui.vm);
       drawGarminCharts(ui.vm);
+    });
+    $('#g-cal').addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-date]');
+      if (!b || b.disabled || !ui.vm) return;
+      ui.gDay = b.dataset.date;
+      renderGarminDay(ui.vm);
+    });
+    const shiftMonth = (n) => {
+      if (!ui.vm) return;
+      ui.gMonth = addMonths(ui.gMonth || monthStart(ui.vm.today), n);
+      renderGarminDay(ui.vm);
+    };
+    $('#g-cal-prev').addEventListener('click', () => shiftMonth(-1));
+    $('#g-cal-next').addEventListener('click', () => shiftMonth(1));
+    $('#g-cal-today').addEventListener('click', () => {
+      if (!ui.vm) return;
+      ui.gDay = ui.vm.today;
+      ui.gMonth = monthStart(ui.gDay);
+      renderGarminDay(ui.vm);
+    });
+    $('#g-dayview').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-edit-day]');
+      if (b) openEntry(b.dataset.editDay);
     });
     // a button inside a card that opens another card
     $$('[data-open]').forEach((b) => b.addEventListener('click', () => {

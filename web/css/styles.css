@@ -1714,6 +1714,63 @@ body[data-tab="garmin"] [data-panel]:not([data-panel="garmin"]) { display: none 
 .g-head .eyebrow { margin-bottom: 4px; color: var(--cyan); }
 .g-sync { margin-top: 12px; color: var(--text-3); font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; }
 .g-sync b { color: var(--lime); font-weight: 500; }
+
+/* The day card: a month calendar on the left, the picked day's numbers on the right. */
+.g-day { display: grid; grid-template-columns: minmax(260px, 330px) minmax(0, 1fr); gap: 28px; align-items: start; }
+.g-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.g-cal-head .icon-btn { width: 36px; height: 36px; }
+.g-cal-head .icon-btn:disabled { opacity: 0.3; cursor: default; }
+.g-cal-title { font-weight: 600; font-size: 16px; }
+.g-cal-wd, .g-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.g-cal-wd { margin: 12px 0 6px; color: var(--text-3); font-family: var(--mono); font-size: 10.5px; text-align: center; text-transform: uppercase; }
+.g-cal-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.g-cal-cell.is-pad { pointer-events: none; }
+.g-cal-cell.has-g { background: var(--inner-2); color: var(--text); }
+.g-cal-cell:not(:disabled):not(.is-pad):hover { border-color: var(--line-2); }
+.g-cal-cell:disabled { color: var(--text-3); opacity: 0.45; cursor: default; }
+.g-cal-cell.is-today { border-color: rgba(61, 226, 233, 0.55); }
+.g-cal-cell[aria-pressed="true"] { border-color: var(--lime); background: rgba(212, 242, 60, 0.14); color: var(--lime); box-shadow: 0 0 16px -6px var(--lime); }
+.g-cal-dot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
+.g-cal-cell .g-cal-dot { position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%); }
+.g-cal-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; color: var(--text-3); font-size: 12.5px; }
+.g-cal-foot .chip { min-height: 34px; padding: 0 14px; font-size: 13px; }
+.g-dayview { display: grid; gap: 16px; min-width: 0; }
+.g-dayview h3 { font-size: 22px; line-height: 1.2; }
+.g-dayview .card-head { align-items: flex-start; }
+.g-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.g-stat { display: grid; gap: 4px; align-content: start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--inner); }
+.g-stat-label { display: flex; align-items: center; gap: 6px; color: var(--text-2); font-size: 12.5px; font-weight: 500; }
+.g-stat-label svg { width: 14px; height: 14px; }
+.g-stat.is-lime .g-stat-label svg, .g-stat.is-lime .meter { color: var(--lime); }
+.g-stat.is-cyan .g-stat-label svg, .g-stat.is-cyan .meter { color: var(--cyan); }
+.g-stat.is-pink .g-stat-label svg { color: var(--pink); }
+.g-stat.is-violet .g-stat-label svg { color: var(--violet); }
+.g-stat.is-amber .g-stat-label svg { color: var(--amber); }
+.g-stat-value { font-size: 26px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.g-stat-value small { margin-left: 4px; color: var(--text-3); font-size: 12px; font-weight: 500; }
+.g-stat-sub { color: var(--text-2); font-size: 12.5px; }
+.g-stat .meter { width: 100%; margin-top: 2px; }
+.g-vs { color: var(--text-3); font-family: var(--mono); font-size: 10.5px; }
+.g-vs.is-good { color: var(--lime); }
+.g-vs.is-bad { color: var(--pink); }
+.g-day-row { display: grid; gap: 8px; }
+.g-day-label { color: var(--text-3); font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+.g-day-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.g-day-chips .chip-o:not([class*="is-"]) { border-color: var(--line-2); color: var(--text-2); }
+.g-day-note { color: var(--text-2); font-size: 14px; font-style: italic; }
+.g-day-empty { padding: 18px; border: 1px dashed var(--line-2); border-radius: 16px; color: var(--text-3); font-size: 14px; }
 .g-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
 .g-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .g-chart h3, .g-acts h3, .g-days h3 { font-size: 18px; }
@@ -1816,4 +1873,6 @@ dialog::backdrop { background: rgba(3, 4, 10, 0.7); }
   .tabs [role="tab"] { font-size: 10.5px; }
   .chart-box.is-mid { height: 210px; }
   .g-act-list li { grid-template-columns: 1fr; gap: 4px; }
+  .g-day { grid-template-columns: 1fr; gap: 20px; }
+  .g-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

@@ -364,6 +364,8 @@
     if (!ui.quickDirty) {
       $('#q-kcal').value = e && typeof e.kcal === 'number' ? String(e.kcal) : '';
       $('#q-kcal').placeholder = `cel ${U.fmtInt(s.kcalTarget)}`;
+      $('#q-weight').value = e && typeof e.weight === 'number' ? U.weightInput(e.weight) : '';
+      $('#q-weight').placeholder = weightPlaceholder(today);
       pressOnly($('#q-moods'), (b) => !!e && Number(b.dataset.mood) === e.mood);
       $('#q-error').hidden = true;
     }
@@ -391,13 +393,18 @@
     const kcal = raw ? U.parseNumber(raw) : null;
     const pressed = $('#q-moods [aria-pressed="true"]');
     const mood = pressed ? Number(pressed.dataset.mood) : null;
+    const weightRaw = $('#q-weight').value.trim();
+    const weight = weightRaw ? U.parseNumber(weightRaw) : null;
+    const [wLo, wHi] = store.LIMITS.weight;
     const err = $('#q-error');
     const fail = (text) => { err.hidden = false; err.textContent = text; };
     if (raw && (kcal == null || kcal < 0 || kcal > 20000)) return fail('Kalorie: liczba, np. 2450.');
-    if (kcal == null && mood == null) return fail('Wpisz kalorie albo zaznacz samopoczucie.');
+    if (weightRaw && (weight == null || weight < wLo || weight > wHi)) return fail(`Waga: liczba ${wLo}–${wHi} kg, np. 84,2.`);
+    if (kcal == null && mood == null && weight == null) return fail('Wpisz kalorie albo wagę, albo zaznacz samopoczucie.');
     err.hidden = true;
     const entry = Object.assign({ date: today }, existing || {});
     if (kcal != null) entry.kcal = Math.round(kcal);
+    if (weight != null) entry.weight = Math.round(weight * 100) / 100;
     if (mood != null) entry.mood = mood;
     const btn = $('#q-save');
     setBusy(true, btn, 'Zapisuję…');
@@ -1861,7 +1868,9 @@
   function weightPlaceholder(date) {
     const before = S.weightEntries(ui.vm.entries).filter((e) => e.date <= date);
     const ref = before.length ? before[before.length - 1] : ui.vm.latest;
-    return ref ? U.weightInput(ref.weight) : U.weightInput(ui.vm.settings.startWeight);
+    if (ref) return U.weightInput(ref.weight);
+    const start = ui.vm.settings.startWeight;
+    return typeof start === 'number' ? U.weightInput(start) : 'np. 84,2';
   }
 
   function updateDayChips() {
@@ -1918,7 +1927,7 @@
     $('#f-weight').placeholder = weightPlaceholder(date);
     const auto = garminActive(ui.vm);
     $('#auto-fields').open = !auto;
-    $('#auto-summary').textContent = auto ? 'Waga, sen i trening przychodzą z Garmina. Rozwiń, żeby poprawić ręcznie.' : 'Waga, sen i trening';
+    $('#auto-summary').textContent = auto ? 'Sen i trening przychodzą z Garmina. Rozwiń, żeby poprawić ręcznie.' : 'Sen i trening';
     updateDayChips();
     if (!e && keepTyped) return;
     $('#f-weight').value = e && typeof e.weight === 'number' ? U.weightInput(e.weight) : '';
@@ -2209,6 +2218,7 @@
 
     $('#quick-form').addEventListener('submit', onQuickSave);
     $('#q-kcal').addEventListener('input', () => { ui.quickDirty = true; updateKcalPill(); });
+    $('#q-weight').addEventListener('input', () => { ui.quickDirty = true; });
     $('#q-moods').addEventListener('click', (ev) => {
       const b = ev.target.closest('.qmood');
       if (!b) return;

@@ -113,7 +113,7 @@
       <section class="card empty" id="empty" data-panel="przeglad" aria-labelledby="empty-title" hidden>
         <p class="eyebrow">// pusty dziennik</p>
         <h2 id="empty-title">Zacznij od dzisiejszego dnia</h2>
-        <p class="card-text">Kalorie i samopoczucie wpisujesz tutaj, wagę, sen i treningi dopisze Garmin albo Ty w „Więcej pól”.</p>
+        <p class="card-text">Kalorie, wagę i samopoczucie wpisujesz tutaj, sen i treningi dopisze Garmin albo Ty w „Więcej pól”.</p>
         <div class="empty-actions">
           <button type="button" class="btn btn-primary" id="btn-first">Dodaj pierwszy wpis</button>
           <button type="button" class="btn btn-outline" id="btn-demo-empty">Pokaż przykładowe dane</button>
@@ -159,6 +159,13 @@
                   <i class="kcal-fill" id="kcal-fill" aria-hidden="true"></i>
                   <input id="q-kcal" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="np. 2450">
                   <span class="unit">kcal</span>
+                </div>
+              </div>
+              <div class="inner-pill">
+                <label class="ip-label" for="q-weight">Waga</label>
+                <div class="kcal-pill num-pill">
+                  <input id="q-weight" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="np. 84,2">
+                  <span class="unit">kg</span>
                 </div>
               </div>
             </div>
@@ -537,6 +544,22 @@
         </div>
 
         <div class="field">
+          <label for="f-weight">Waga</label>
+          <div class="stepper">
+            <button type="button" class="step" data-step="-0.1" aria-label="Odejmij 0,1 kg">
+              <svg aria-hidden="true"><use href="#i-minus"/></svg>
+            </button>
+            <div class="with-unit">
+              <input id="f-weight" name="weight" inputmode="decimal" autocomplete="off" enterkeyhint="next">
+              <span class="unit">kg</span>
+            </div>
+            <button type="button" class="step" data-step="0.1" aria-label="Dodaj 0,1 kg">
+              <svg aria-hidden="true"><use href="#i-plus"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
           <label for="f-kcal">Kalorie</label>
           <div class="with-unit">
             <input id="f-kcal" name="kcal" inputmode="numeric" autocomplete="off" enterkeyhint="next" placeholder="np. 2450">
@@ -591,24 +614,8 @@
 
         <!-- To uzupełnia Garmin. Bez Garmina (albo do poprawki) wpisuje się ręcznie. -->
         <details class="auto-fields" id="auto-fields">
-          <summary><span id="auto-summary">Waga, sen i trening</span></summary>
+          <summary><span id="auto-summary">Sen i trening</span></summary>
           <div class="auto-body">
-          <div class="field">
-            <label for="f-weight">Waga</label>
-            <div class="stepper">
-              <button type="button" class="step" data-step="-0.1" aria-label="Odejmij 0,1 kg">
-                <svg aria-hidden="true"><use href="#i-minus"/></svg>
-              </button>
-              <div class="with-unit">
-                <input id="f-weight" name="weight" inputmode="decimal" autocomplete="off" enterkeyhint="next">
-                <span class="unit">kg</span>
-              </div>
-              <button type="button" class="step" data-step="0.1" aria-label="Dodaj 0,1 kg">
-                <svg aria-hidden="true"><use href="#i-plus"/></svg>
-              </button>
-            </div>
-          </div>
-
             <div class="field-row">
               <div class="field">
                 <label for="f-sleep">Sen</label>

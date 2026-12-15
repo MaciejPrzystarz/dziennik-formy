@@ -465,6 +465,7 @@ button.pill-chip:hover, .select-chip:hover { color: var(--text); background: rgb
 
 .quick { display: grid; gap: 12px; margin-top: auto; padding-top: 18px; }
 .inner-pills { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.inner-pills > .inner-pill:first-child { grid-column: 1 / -1; }
 .inner-pill {
   display: grid;
   justify-items: center;

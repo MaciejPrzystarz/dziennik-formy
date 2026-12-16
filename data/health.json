@@ -347,7 +347,7 @@
     {"date": "2026-12-12", "steps": 5147, "restingHr": 70, "stress": 33, "bodyBatteryHigh": 78, "bodyBatteryLow": 32, "note": "TATUAŻ cały dzień, przez co nie mogę ćwiczyć na siłowni do kolejnej soboty"},
     {"date": "2026-12-13", "steps": 3352, "restingHr": 67, "stress": 22, "bodyBatteryHigh": 73, "bodyBatteryLow": 36},
     {"date": "2026-12-14", "sleep": 5.95, "sleepScore": 76, "steps": 7891, "restingHr": 53, "stress": 21, "bodyBatteryHigh": 100, "bodyBatteryLow": 36, "hrv": 64},
-    {"date": "2026-12-15", "weight": 85.9, "mood": 3},
-    {"date": "2026-12-16", "weight": 85.5}
+    {"date": "2026-12-15", "weight": 85.9, "mood": 3, "sleep": 8.6, "sleepScore": 88, "steps": 4189, "restingHr": 50, "stress": 22, "bodyBatteryHigh": 100, "bodyBatteryLow": 34, "hrv": 69, "hrvStatus": "balanced"},
+    {"date": "2026-12-16", "weight": 85.5, "sleep": 7.3, "sleepScore": 86, "steps": 1371, "restingHr": 50, "stress": 22, "bodyBatteryHigh": 100, "bodyBatteryLow": 35, "hrv": 64, "hrvStatus": "balanced"}
   ]
 }

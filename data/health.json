@@ -350,6 +350,6 @@
     {"date": "2026-12-15", "weight": 85.9, "mood": 3, "sleep": 8.6, "sleepScore": 88, "steps": 4189, "restingHr": 50, "stress": 22, "bodyBatteryHigh": 100, "bodyBatteryLow": 34, "hrv": 69, "hrvStatus": "balanced"},
     {"date": "2026-12-16", "weight": 85.5, "sleep": 7.3, "sleepScore": 86, "steps": 3278, "restingHr": 50, "stress": 23, "bodyBatteryHigh": 100, "bodyBatteryLow": 26, "hrv": 64, "hrvStatus": "balanced"},
     {"date": "2026-12-17", "weight": 85.6, "training": "Rower", "sleep": 5.88, "sleepScore": 76, "steps": 3057, "restingHr": 52, "stress": 20, "bodyBatteryHigh": 89, "bodyBatteryLow": 16, "hrv": 64, "hrvStatus": "balanced", "activity": "Rower 37,5 km"},
-    {"date": "2026-12-18", "sleep": 7.9, "sleepScore": 87, "steps": 964, "restingHr": 53, "stress": 15, "bodyBatteryHigh": 87, "bodyBatteryLow": 20, "hrv": 64, "hrvStatus": "balanced"}
+    {"date": "2026-12-18", "sleep": 7.9, "sleepScore": 87, "steps": 4154, "restingHr": 53, "stress": 25, "bodyBatteryHigh": 87, "bodyBatteryLow": 20, "hrv": 64, "hrvStatus": "balanced"}
   ]
 }

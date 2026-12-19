@@ -344,6 +344,12 @@
     {"date": "2026-12-09", "weight": 85, "training": "Upper B", "steps": 107, "restingHr": 67, "stress": 19, "bodyBatteryHigh": 53, "bodyBatteryLow": 51, "workout": ["Pull up 25 - 3x5", "M bench press 95 - 1x8, 2x5(wolno)", "CSR 140 - 1x8, 1x7", "DB incline biceps 18 - 1x8, 1x7", "DB side delts 12 - 2x12", "C lats pullover 55 - 1x9, 1x8", "C rear delts 20 - 1x12; 25 - 1x7", "C triceps pushdown 60 - 2x8", "Allahy 65 - 1x7, 1x6"]},
     {"date": "2026-12-10", "sleep": 7.2, "sleepScore": 83, "steps": 10998, "restingHr": 55, "stress": 26, "bodyBatteryHigh": 100, "bodyBatteryLow": 16, "hrv": 61},
     {"date": "2026-12-11", "sleep": 6.25, "sleepScore": 68, "steps": 9499, "restingHr": 67, "stress": 26, "bodyBatteryHigh": 40, "bodyBatteryLow": 8, "hrv": 21},
-    {"date": "2026-12-12", "steps": 128}
+    {"date": "2026-12-12", "steps": 5147, "restingHr": 70, "stress": 33, "bodyBatteryHigh": 78, "bodyBatteryLow": 32, "note": "TATUAŻ cały dzień, przez co nie mogę ćwiczyć na siłowni do kolejnej soboty"},
+    {"date": "2026-12-13", "steps": 3352, "restingHr": 67, "stress": 22, "bodyBatteryHigh": 73, "bodyBatteryLow": 36},
+    {"date": "2026-12-14", "sleep": 5.95, "sleepScore": 76, "steps": 7891, "restingHr": 53, "stress": 21, "bodyBatteryHigh": 100, "bodyBatteryLow": 36, "hrv": 64},
+    {"date": "2026-12-15", "weight": 85.9, "mood": 3, "sleep": 8.6, "sleepScore": 88, "steps": 4189, "restingHr": 50, "stress": 22, "bodyBatteryHigh": 100, "bodyBatteryLow": 34, "hrv": 69, "hrvStatus": "balanced"},
+    {"date": "2026-12-16", "weight": 85.5, "sleep": 7.3, "sleepScore": 86, "steps": 3278, "restingHr": 50, "stress": 23, "bodyBatteryHigh": 100, "bodyBatteryLow": 26, "hrv": 64, "hrvStatus": "balanced"},
+    {"date": "2026-12-17", "weight": 85.6, "training": "Rower", "sleep": 5.88, "sleepScore": 76, "steps": 3057, "restingHr": 52, "stress": 20, "bodyBatteryHigh": 89, "bodyBatteryLow": 16, "hrv": 64, "hrvStatus": "balanced", "activity": "Rower 37,5 km"},
+    {"date": "2026-12-18", "sleep": 7.9, "sleepScore": 87, "steps": 4154, "restingHr": 53, "stress": 25, "bodyBatteryHigh": 87, "bodyBatteryLow": 20, "hrv": 64, "hrvStatus": "balanced"}
   ]
 }

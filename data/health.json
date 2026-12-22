@@ -353,6 +353,7 @@
     {"date": "2026-12-18", "training": "Upper A", "sleep": 7.9, "sleepScore": 87, "steps": 6571, "restingHr": 53, "stress": 28, "bodyBatteryHigh": 87, "bodyBatteryLow": 15, "hrv": 64, "hrvStatus": "balanced", "workout": ["Lat pulldown 70 - 1x10, 1x8, 1x9", "CSR 130 - 2x8, 1x7", "C lats pullover 55 - 2x8", "DB incline biceps 18 - 2x8", "Preacher curls 15 - 1x8, 1x7", "C rear delts 20 - 2x8", "Kółeczko - 2x8"]},
     {"date": "2026-12-19", "sleep": 7.35, "sleepScore": 81, "steps": 3215, "restingHr": 54, "stress": 32, "bodyBatteryHigh": 75, "bodyBatteryLow": 11, "hrv": 59, "hrvStatus": "balanced"},
     {"date": "2026-12-20", "training": "Upper A", "sleep": 7.9, "sleepScore": 87, "steps": 8158, "restingHr": 51, "stress": 24, "bodyBatteryHigh": 89, "bodyBatteryLow": 7, "hrv": 67, "hrvStatus": "balanced", "workout": ["(Hasta la vista - dziwne maszynki)", "Incline bench press 70 - 1xc6, 1x7, 1x5", "M bench press 90 - 2x6, 1x4", "M Rozpietki - 2x5", "M ohp - 2x6", "C overhead triceps 55 - 2x7"]},
-    {"date": "2026-12-21", "steps": 2846, "restingHr": 56, "stress": 45, "bodyBatteryHigh": 92, "bodyBatteryLow": 59, "hrvStatus": "balanced"}
+    {"date": "2026-12-21", "steps": 5475, "restingHr": 56, "stress": 40, "bodyBatteryHigh": 92, "bodyBatteryLow": 24, "hrvStatus": "balanced"},
+    {"date": "2026-12-22", "sleep": 7.65, "sleepScore": 90, "steps": 1246, "restingHr": 53, "stress": 21, "bodyBatteryHigh": 92, "bodyBatteryLow": 24, "hrv": 64, "hrvStatus": "balanced"}
   ]
 }

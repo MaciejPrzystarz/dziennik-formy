@@ -5,11 +5,14 @@
   const U = DF.utils;
   const S = DF.stats;
   const W = DF.workouts;
+  const P = DF.plan;
+  const G = DF.gymForm;
   const store = DF.store;
 
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
   const esc = U.escapeHtml;
+  const icon = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
 
   const WEEKDAYS_LONG = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
   const TRAINING_COLORS = ['lime', 'cyan', 'amber', 'pink', 'violet', 'white'];
@@ -40,7 +43,8 @@
     gRange: 30, // days on the Garmin page
     gDay: null, // the day shown on the Garmin page's calendar card
     gMonth: null, // first day of the month that calendar shows
-    gym: { editDate: null, touched: false, prefill: null, armed: false, timer: 0 },
+    calMonth: null, // first day of the month on the calendar tab
+    calDay: null, // the day picked there
     quickDirty: false // the quick form on the today card has typing that isn't saved yet
   };
 
@@ -50,8 +54,10 @@
   // ---------- model ----------
 
   function compute() {
-    const { settings, entries } = store.state.data;
+    // Sessions waiting on this phone for the internet already count here.
+    const { settings, entries } = store.withWorkouts(store.state.data, DF.draft.queue());
     const today = U.todayKey();
+    const target = P.kcalTarget(settings, entries, today);
     const prog = S.progress(entries, settings);
     const latest = S.latestWeight(entries);
     const asOf = latest ? latest.date : today;
@@ -65,7 +71,10 @@
     const sleep = S.sleepSummary(entries, today);
     const macros = S.macroSummary(entries, today);
     const gymAll = W.sessions(entries);
+    const free = P.freeDays(entries, today);
+    const sick = P.sickBlock(entries, today);
     return {
+      free, sick, target, next: P.next(gymAll, settings.trainings, today),
       gymAll, gym: W.withProgress(gymAll), exercises: W.exercises(gymAll),
       settings, entries, today, prog, latest, slopeDay, plan, planDiff, streak, week, kcal, mood, sleep, macros,
       pl: S.plates(prog),
@@ -74,8 +83,22 @@
       insights: S.insights(entries, today),
       byDate: new Map(entries.map((e) => [e.date, e])),
       ma: S.movingAverage(entries),
-      coach: S.coachMessage({ settings, entries, today, prog, mood, slopeDay, kcal, week, streak, planDiff, sleep, macros })
+      coach: planMessage({ entries, today, free, sick, target }) ||
+        S.coachMessage({ settings, entries, today, prog, mood, slopeDay, kcal, week, streak, planDiff, sleep, macros })
     };
+  }
+
+  // What the plan has to say today, before the usual coach: being sick, a free day, the Easter week.
+  function planMessage(c) {
+    if (c.sick) {
+      return `Siłownia najwcześniej ${U.fmtDay(c.sick.back)}. Do tego czasu ok. ${U.fmtInt(c.target)} kcal i co najmniej 8 h snu. ` +
+        'Przy gorączce albo duszności odpoczywaj dłużej i idź do lekarza.';
+    }
+    const e = c.entries.find((x) => x.date === c.today);
+    if (e && e.dayType === 'free') return `Wolny dzień, bez liczenia kalorii. Następny od ${U.fmtDay(U.addDays(c.today, P.FREE_EVERY))}.`;
+    if (c.today >= P.PAUSE.from && c.today <= P.PAUSE.to) return `Tydzień na zerze do ${U.fmtDay(P.PAUSE.to)}: ${U.fmtInt(c.target)} kcal dziennie, waga może stanąć.`;
+    if (c.today === '2027-01-23') return 'Dziś sprawdzenie kalorii: porównaj średnie wagi z 2. i 3. tygodnia.';
+    return '';
   }
 
   // "B 160 · T 70 · W 290 g", only the macros that are there.
@@ -147,6 +170,7 @@
     $('#dash').hidden = !has;
     $('#tiles').hidden = !has;
     $('#weeks').hidden = !has;
+    $('#calendar').hidden = !has;
     $('#logbook').hidden = !has;
     $('#gym').hidden = !has;
     $('#garmin').hidden = !has;
@@ -164,6 +188,7 @@
     renderMoodDetail(vm);
     renderMacroNote(vm);
     renderCharts(vm);
+    renderCalendar(vm);
     renderWeeks(vm);
     renderHeatmap(vm);
     renderInsights(vm);
@@ -197,7 +222,9 @@
       action = leaveDemo;
     } else if (st.error) {
       kind = 'error';
-      text = st.error.message;
+      text = st.error.kind === 'network' && st.cachedAt
+        ? `Brak internetu. To dane z telefonu z ${U.fmtDay(U.toKey(new Date(st.cachedAt)))}. Trening zapiszesz normalnie, wyśle się później.`
+        : st.error.message;
       const inSettings = ['auth', 'forbidden', 'not-found'].includes(st.error.kind);
       label = inSettings ? 'Otwórz ustawienia' : 'Spróbuj ponownie';
       action = inSettings ? openSettings : () => refresh(true);
@@ -354,18 +381,25 @@
 
     const dateChip = `${capitalize(WEEKDAYS_LONG[U.weekdayIndex(today)])}, ${dayMonth(today)}`;
     const done = vm.week.trainings.length;
-    const next = W.nextTraining(vm.gymAll, s.trainings);
+    const next = vm.next;
     const trainChip = e && S.isTraining(e) ? `dziś: ${e.training}`
+      : vm.sick ? `przerwa, siłownia od ${U.fmtDay(vm.sick.back)}`
       : s.weeklyTrainings > 0 && done >= s.weeklyTrainings ? `komplet ${done}/${s.weeklyTrainings}`
-        : next ? `następny: ${next}` : `treningi ${done}/${s.weeklyTrainings}`;
-    $('#today-chips').innerHTML = `<span class="chip-o is-lime">${esc(dateChip)}</span><span class="chip-o is-cyan">${esc(trainChip)}</span>`;
+        : next ? `następny: ${next.training}` : `treningi ${done}/${s.weeklyTrainings}`;
+    const holiday = U.holidayName(today);
+    const freeOpen = vm.free.open && !(e && e.dayType);
+    $('#today-chips').innerHTML = `<span class="chip-o is-lime">${esc(dateChip)}</span><span class="chip-o is-cyan">${esc(trainChip)}</span>` +
+      (holiday ? `<span class="chip-o is-red">${esc(holiday)}</span>` : '') +
+      (freeOpen ? '<span class="chip-o is-amber">wolny dzień do wzięcia</span>' : '');
+    $$('#q-types [data-type]').forEach((b) => b.setAttribute('aria-pressed', String(!!e && e.dayType === b.dataset.type)));
+    $('#q-kcal-from').hidden = !(e && e.kcalFrom === 'fitatu');
     $('#today-title').textContent = weekTitle(vm);
 
     $('#quick-form').hidden = !writable;
     $('#quick-readonly').hidden = writable;
     if (!ui.quickDirty) {
       $('#q-kcal').value = e && typeof e.kcal === 'number' ? String(e.kcal) : '';
-      $('#q-kcal').placeholder = `cel ${U.fmtInt(s.kcalTarget)}`;
+      $('#q-kcal').placeholder = `cel ${U.fmtInt(vm.target)}`;
       $('#q-weight').value = e && typeof e.weight === 'number' ? U.weightInput(e.weight) : '';
       $('#q-weight').placeholder = weightPlaceholder(today);
       pressOnly($('#q-moods'), (b) => !!e && Number(b.dataset.mood) === e.mood);
@@ -377,7 +411,7 @@
   // The calorie pill fills up towards the target as you type: lime in the target, pink above it.
   function updateKcalPill() {
     if (!ui.vm) return;
-    const target = ui.vm.settings.kcalTarget;
+    const target = ui.vm.target;
     const k = U.parseNumber($('#q-kcal').value);
     const valid = k != null && k > 0;
     const p = valid && target > 0 ? Math.min(1, k / target) : 0;
@@ -422,8 +456,31 @@
     }
   }
 
+  // "Wolny dzień" and "Coś mnie bierze": one tap saves, a second one takes it back.
+  async function onDayType(b) {
+    if (ui.busy) return;
+    const today = U.todayKey();
+    const e = ui.vm.byDate.get(today) || null;
+    const type = e && e.dayType === b.dataset.type ? null : b.dataset.type;
+    const { free } = ui.vm;
+    setBusy(true, b, 'Zapisuję…');
+    try {
+      await store.setDayType(today, type);
+      setBusy(false, b);
+      update('save', {});
+      if (type === 'free') {
+        toast(today < free.next && P.inCut(today)
+          ? `Wolny dzień zapisany. Według planu wypadał od ${U.fmtDay(free.next)}, więc następny za 3 tygodnie od dziś.`
+          : 'Wolny dzień zapisany.');
+      } else toast(type === 'sick' ? 'Zapisane. Siłownia stop na 48 h, kolejka czeka.' : 'Cofnięte.');
+    } catch (err) {
+      setBusy(false, b);
+      toast(err.message, null, true);
+    }
+  }
+
   // 03: the last seven days as pills for one metric, the selected day's numbers underneath.
-  const STEPS_GOAL = 8000;
+  const { STEPS_GOAL } = P;
   const METRICS = {
     kcal: {
       key: 'kcal', unit: 'kcal', fmt: (v) => U.fmtInt(v), label: 'kcal<br>średnio',
@@ -528,9 +585,11 @@
     const num = (k) => (e && typeof e[k] === 'number' ? e[k] : null);
     const rows = [];
     const kcal = num('kcal');
-    const kState = kcal != null ? S.kcalState(kcal, s.kcalTarget) : null;
+    const target = P.kcalTarget(s, vm.entries, key);
+    const free = !!e && e.dayType === 'free';
+    const kState = kcal != null && !free ? S.kcalState(kcal, target) : null;
     rows.push({
-      detail: 'd-kcal', name: 'Kalorie', sub: `cel ${U.fmtInt(s.kcalTarget)}`,
+      detail: 'd-kcal', name: 'Kalorie', sub: free ? 'wolny dzień' : `cel ${U.fmtInt(target)}${e && e.kcalFrom === 'fitatu' ? ' · z Fitatu' : ''}`,
       value: kcal != null ? `${U.fmtInt(kcal)} kcal` : '–',
       state: kcal == null ? 'none' : kState === 'ok' ? 'good' : kState === 'over' ? 'bad' : 'logged'
     });
@@ -560,10 +619,10 @@
       sub: training ? (lines ? `${lines} ${U.plural(lines, 'ćwiczenie', 'ćwiczenia', 'ćwiczeń')}` : 'bez notatki z siłowni') : 'dzień bez treningu',
       value: training || '–', state: training ? 'good' : 'none'
     });
-    const icon = { good: 'i-check2', logged: 'i-check', bad: 'i-check', none: 'i-dash' };
+    const icons = { good: 'i-check2', logged: 'i-check', bad: 'i-check', none: 'i-dash' };
     $('#act-list').innerHTML = rows.map((r) =>
       `<li><button type="button" class="ck is-${r.state}" data-detail="${r.detail}">` +
-        `<svg aria-hidden="true"><use href="#${icon[r.state]}"/></svg>` +
+        `<svg aria-hidden="true"><use href="#${icons[r.state]}"/></svg>` +
         `<span class="ck-text"><small>${esc(r.sub)}</small><b>${esc(r.name)}</b></span>` +
         `<span class="ck-val">${esc(r.value)}</span>` +
       '</button></li>').join('');
@@ -595,7 +654,7 @@
         : compared ? 'Bez zmian wobec poprzedniego razu' : 'Pierwszy zapis tych ćwiczeń';
       const best = g.items.find((it) => it.cmp && it.cmp.dir === 'up') || g.items.find((it) => it.key) || null;
       foot = best
-        ? { name: best.name, sub: `${best.kg != null ? `${W.fmtKg(best.kg)} kg · ` : ''}${W.formatSets(best.reps)}${best.cmp && best.cmp.dir === 'up' ? ' ▲' : ''}` }
+        ? { name: best.name, sub: `${W.describe(best)}${best.cmp && best.cmp.dir === 'up' ? ' ▲' : ''}` }
         : { name: 'Notatka z siłowni', sub: g.items.length ? g.items[0].text : '' };
     } else {
       title = e.note || e.activity || 'Bez zapisanych ćwiczeń';
@@ -614,13 +673,13 @@
 
   function ghostCard(vm) {
     const s = vm.settings;
-    const next = W.nextTraining(vm.gymAll, s.trainings) || s.trainings[0] || 'Trening';
+    const next = (vm.next && vm.next.training) || s.trainings[0] || 'Trening';
     return `<button type="button" class="sess is-ghost t-${trainingColor(next, s)}" data-new="1">` +
       '<span class="sess-time">następny</span>' +
       `<span class="sess-title">${esc(next)}</span>` +
       '<span></span>' +
       '<span class="sess-foot"><span class="sess-av"><svg aria-hidden="true"><use href="#i-plus"/></svg></span>' +
-        '<span><b>Zapisz trening</b><small>wklej z notatek</small></span></span>' +
+        '<span><b>Zapisz trening</b><small>stuknij i klikaj serie</small></span></span>' +
       '</button>';
   }
 
@@ -1008,12 +1067,7 @@
 
   // ---------- Garmin: one day, picked on a month calendar ----------
 
-  const monthStart = (key) => `${key.slice(0, 8)}01`;
-  function addMonths(key, n) {
-    const d = U.fromKey(monthStart(key));
-    d.setMonth(d.getMonth() + n);
-    return U.toKey(d);
-  }
+  const { monthStart } = U;
 
   // Today when the watch already sent it, otherwise the last day it did.
   function garminDefaultDay(vm) {
@@ -1034,21 +1088,15 @@
     $('#g-cal-next').disabled = first >= monthStart(vm.today);
     $('#g-cal-prev').disabled = !!firstEntry && first <= monthStart(firstEntry.date);
 
-    const lead = U.fromKey(first).getDay(); // Sunday first, like the app's weeks
-    const cells = [];
-    for (let i = 0; i < lead; i++) cells.push('<span class="g-cal-cell is-pad" aria-hidden="true"></span>');
-    U.dayRange(first, U.addDays(addMonths(first, 1), -1)).forEach((key) => {
+    $('#g-cal').innerHTML = DF.datepicker.grid(first, (key) => {
       const e = vm.byDate.get(key);
       const g = hasGarmin(e);
-      const cls = ['g-cal-cell'];
-      if (key === vm.today) cls.push('is-today');
-      if (g) cls.push('has-g');
-      const label = `${U.fmtLong(key, true)}${g ? ', dane z zegarka' : ''}${e && S.isTraining(e) ? `, ${e.training}` : ''}`;
-      cells.push(`<button type="button" class="${cls.join(' ')}" data-date="${key}" aria-pressed="${key === ui.gDay}"` +
-        `${key > vm.today ? ' disabled' : ''} aria-label="${esc(label)}"><span>${U.fromKey(key).getDate()}</span>` +
-        `${g ? '<i class="g-cal-dot" aria-hidden="true"></i>' : ''}</button>`);
+      return {
+        cls: g ? 'has-g' : '', pressed: key === ui.gDay, disabled: key > vm.today,
+        label: [g ? 'dane z zegarka' : '', e && S.isTraining(e) ? e.training : ''].filter(Boolean).join(', '),
+        inner: g ? '<i class="g-cal-dot" aria-hidden="true"></i>' : ''
+      };
     });
-    $('#g-cal').innerHTML = cells.join('');
     $('#g-cal-today').setAttribute('aria-pressed', String(ui.gDay === vm.today));
     renderGarminDayView(vm, ui.gDay);
   }
@@ -1141,10 +1189,21 @@
     return `<span class="cmp is-${cmp.dir}" title="${esc(cmp.text)}">${cmp.dir === 'new' ? 'nowe' : `${DIR_MARK[cmp.dir]} ${esc(cmp.dir === 'same' ? '' : cmp.text)}`.trim()}</span>`;
   }
 
+  // The trend of an exercise's e1RM: three last sessions against the three before (W.trend). Without
+  // a weight there is no e1RM, so the plain comparison stays.
+  function trendBadge(ex) {
+    const t = ex.trend;
+    if (!t) return cmpBadge(ex.count > 1 ? ex.cmp : null);
+    if (t.dir === 'few') return `<span class="cmp is-same" title="Strzałka pojawi się po 4 treningach z tego okresu">${t.n} z 4</span>`;
+    const pct = `${t.pct > 0 ? '+' : t.pct < 0 ? U.MINUS : ''}${U.fmt1(Math.abs(t.pct * 100))}%`;
+    if (t.dir === 'same') return '<span class="cmp is-same" title="e1RM: zmiana poniżej 3%, czyli w granicach zwykłych wahań">= stoi</span>';
+    return `<span class="cmp is-${t.dir}" title="e1RM: średnia z 3 ostatnich treningów wobec wcześniejszych">${DIR_MARK[t.dir]} ${pct}</span>`;
+  }
+
   // "Pull up 20 - 2x6, 1x5" with the name in bold.
   function exLine(it) {
     if (!it.key) return `<span class="ex-raw">${esc(it.text)}</span>`;
-    const rest = `${it.kg != null ? `${W.fmtKg(it.kg)} kg` : 'bez obciążenia'}${it.mark ? ' (!)' : ''} · ${W.formatSets(it.reps)}`;
+    const rest = `${it.kg == null ? 'bez obciążenia · ' : ''}${W.describe(it)}${it.mark ? ' (!)' : ''}${it.remark ? ` (${it.remark})` : ''}`;
     return `<b>${esc(it.name)}</b><span>${esc(rest)}</span>`;
   }
 
@@ -1154,6 +1213,7 @@
     $('#gym-empty').hidden = has;
     $('#gym-cols').hidden = !has;
     if (!has) return;
+    renderLowerB(vm);
 
     const list = vm.gym.slice().reverse();
     $('#sessions').innerHTML = list.slice(0, ui.sessionLimit).map((g) => {
@@ -1161,7 +1221,7 @@
       return `<li><button type="button" class="session" data-date="${g.date}" title="Edytuj trening">` +
         '<span class="session-head">' +
           `<span class="session-date"><b>${U.fromKey(g.date).getDate()}.${String(U.fromKey(g.date).getMonth() + 1).padStart(2, '0')}</b><small>${U.WEEKDAYS[U.weekdayIndex(g.date)]}</small></span>` +
-          `<span class="session-name">${g.training ? `<i class="dot t-${trainingColor(g.training, s)}"></i>${esc(g.training)}` : 'Trening'}</span>` +
+          `<span class="session-name">${g.training ? `<i class="dot t-${trainingColor(g.training, s)}"></i>${esc(g.training)}` : 'Trening'}${g.gym ? `<small>${esc(g.gym)}</small>` : ''}</span>` +
           `<span class="session-counts">${counts}</span>` +
         '</span>' +
         `<ul class="session-items">${g.items.map((it) => `<li>${exLine(it)}${cmpBadge(it.cmp)}</li>`).join('')}</ul>` +
@@ -1179,13 +1239,13 @@
     more.textContent = ui.exAll ? 'Tylko ostatnie 6 tygodni' : `Pokaż starsze ćwiczenia (${older})`;
     $('#ex-list').innerHTML = (ui.exAll ? ordered : recent).map((ex) => {
       const last = ex.last;
-      const lastText = `${last.kg != null ? `${W.fmtKg(last.kg)} kg · ` : ''}${W.formatSets(last.reps)}`;
-      const best = ex.best.kg != null ? `rekord ${W.fmtKg(ex.best.kg)} kg` : `rekord ${W.total(ex.best.reps)} powt.`;
+      const lastText = W.describe(last);
+      const best = [last.e1rm != null ? `e1RM ${U.fmt1(last.e1rm)} kg` : '', ex.best.kg != null ? `rekord ${W.fmtKg(ex.best.kg)} kg` : `rekord ${W.total(ex.best.reps)} powt.`].filter(Boolean).join(', ');
       return `<li><button type="button" class="ex-row" data-key="${esc(ex.key)}">` +
         `<span class="ex-name">${esc(ex.name)}</span>` +
         `<span class="ex-last">${esc(lastText)}</span>` +
         `<span class="ex-meta">${esc(U.fmtShort(last.date))}, ${esc(best)}</span>` +
-        `${cmpBadge(ex.count > 1 ? ex.cmp : null)}` +
+        `${trendBadge(ex)}` +
         '</button></li>';
     }).join('');
   }
@@ -1195,189 +1255,37 @@
     if (!ex) return;
     $('#h-exercise').textContent = ex.name;
     const best = ex.best.kg != null ? `rekord ${W.fmtKg(ex.best.kg)} kg (${U.fmtShort(ex.best.date)})` : '';
-    $('#ex-note').textContent = [`${ex.count} ${U.plural(ex.count, 'trening', 'treningi', 'treningów')}`, best].filter(Boolean).join(', ');
+    const t = ex.trend;
+    const now = t ? `e1RM ${U.fmt1(t.value)} kg${t.pct != null ? ` (${U.signed(t.pct * 100)}%)` : ''}` : '';
+    $('#ex-note').textContent = [now, `${ex.count} ${U.plural(ex.count, 'trening', 'treningi', 'treningów')}`, best].filter(Boolean).join(', ');
     let prev = null;
     const rows = ex.history.map((h) => {
       const cmp = W.compare(prev, h);
       prev = h;
-      return `<tr><th scope="row">${esc(U.fmtDay(h.date))}</th><td>${esc(h.training || '')}</td>` +
-        `<td>${h.kg != null ? `${esc(W.fmtKg(h.kg))} kg` : '–'}${h.mark ? ' (!)' : ''}</td><td>${esc(W.formatSets(h.reps))}</td><td>${cmpBadge(cmp)}</td></tr>`;
+      return `<tr><th scope="row">${esc(U.fmtDay(h.date))}</th>` +
+        `<td>${esc(W.describe(h))}${h.mark ? ' (!)' : ''}</td><td>${h.e1rm != null ? `${esc(U.fmt1(h.e1rm))} kg` : '–'}</td><td>${cmpBadge(cmp)}</td><td>${esc([h.training, h.gym].filter(Boolean).join(', '))}</td></tr>`;
     }).reverse().join('');
-    $('#ex-table').innerHTML = '<thead><tr><th scope="col">Dzień</th><th scope="col">Trening</th><th scope="col">Ciężar</th><th scope="col">Serie</th><th scope="col">Zmiana</th></tr></thead>' +
+    $('#ex-table').innerHTML = '<thead><tr><th scope="col">Dzień</th><th scope="col">Serie</th><th scope="col">e1RM</th><th scope="col">Zmiana</th><th scope="col">Trening</th></tr></thead>' +
       `<tbody>${rows}</tbody>`;
     openDetail('d-exercise');
     if (DF.charts.setup()) DF.charts.exercise($('#chart-exercise'), ex.history);
   }
 
-  // ----- the gym form -----
-
-  const gymSheet = $('#gym-sheet');
-
-  function gymTrainingChips(selected) {
-    const s = ui.vm.settings;
-    const names = s.trainings.slice();
-    if (selected && !names.includes(selected)) names.push(selected);
-    $('#w-trainings').innerHTML = names.map((t) =>
-      `<button type="button" class="chip" data-training="${esc(t)}" aria-pressed="${t === selected}"><i class="dot t-${trainingColor(t, s)}"></i>${esc(t)}</button>`).join('');
+  // When a second leg day makes sense (P.lowerB). Shown from the start of the cut.
+  function renderLowerB(vm) {
+    const box = $('#lower-b');
+    box.hidden = !P.inCut(vm.today);
+    if (box.hidden) return;
+    const b = P.lowerB(vm.entries, vm.settings.weeklyTrainings, vm.slopeDay, vm.today);
+    box.innerHTML = `<h3>${b.ready ? 'Możesz dorzucić drugi dzień nóg' : 'Drugi dzień nóg: jeszcze nie'}</h3>` +
+      `<ul class="checklist">${b.rules.map((r) => `<li class="ck is-${r.ok ? 'good' : 'none'}"><svg aria-hidden="true"><use href="#${r.ok ? 'i-check2' : 'i-dash'}"/></svg>` +
+        `<span class="ck-text"><b>${esc(r.text)}</b></span><span class="ck-val">${esc(r.now)}</span></li>`).join('')}</ul>`;
   }
 
-  const gymTraining = () => {
-    const b = $('#w-trainings [aria-pressed="true"]');
-    return b ? b.dataset.training : null;
-  };
-
-  // Fill the form for a day: its saved session, or the last session of the training as a template.
-  function fillGym(date, training) {
-    const g = ui.gym;
-    const e = ui.vm.byDate.get(date) || null;
-    const saved = e && Array.isArray(e.workout) && e.workout.length ? e.workout : null;
-    g.editDate = saved ? date : null;
-    g.touched = false;
-    g.prefill = null;
-    $('#gym-title').textContent = saved ? 'Edytuj trening' : 'Nowy trening';
-    $('#w-delete').hidden = !saved;
-    disarmGymDelete();
-    $$('.gym-day').forEach((b) => b.setAttribute('aria-pressed', String(date === U.addDays(U.todayKey(), Number(b.dataset.offset)))));
-    let pick = training || (e && e.training) || null;
-    if (saved) {
-      $('#w-text').value = saved.join('\n');
-    } else {
-      if (!pick || !ui.vm.gymAll.some((x) => x.training === pick)) pick = training || W.nextTraining(ui.vm.gymAll, ui.vm.settings.trainings) || pick;
-      const last = pick ? W.lastOf(ui.vm.gymAll, pick, date) : null;
-      $('#w-text').value = last ? last.items.map((it) => it.text).join('\n') : '';
-      if (last) g.prefill = last;
-    }
-    gymTrainingChips(pick);
-    renderGymPreview();
-  }
-
-  function openGym(date) {
-    if (!store.canWrite()) {
-      toast('Dodaj token w ustawieniach, żeby zapisywać treningi.');
-      openSettings();
-      return;
-    }
-    const d = date || U.todayKey();
-    const input = $('#w-date');
-    input.max = U.todayKey();
-    input.value = d;
-    $('#w-error').hidden = true;
-    fillGym(d, null);
-    showSheet(gymSheet);
-  }
-
-  function readGym() {
-    return W.parseText($('#w-text').value, {
-      today: U.todayKey(),
-      trainings: ui.vm.settings.trainings,
-      fallback: { date: $('#w-date').value, training: gymTraining() }
-    });
-  }
-
-  function renderGymPreview() {
-    const days = readGym();
-    const fromNote = days.some((d) => d.header);
-    $('#gym-when').classList.toggle('is-off', fromNote);
-    $('#gym-which').classList.toggle('is-off', fromNote);
-    const g = ui.gym;
-    const hint = $('#w-hint');
-    if (fromNote) {
-      hint.textContent = 'Daty i nazwy treningów z notatki. Każdy trening trafi na swój dzień.';
-    } else if (g.prefill && !g.touched) {
-      hint.textContent = `Wpisane z ostatniego treningu ${g.prefill.training || ''} (${U.fmtDay(g.prefill.date)}). Popraw ciężary i serie.`;
-    } else {
-      hint.textContent = 'Jak w notatkach: nazwa, ciężar, myślnik, serie. Możesz wkleić całą notatkę z datami, np. „19.11 (upper B)”: każdy trening trafi na swój dzień.';
-    }
-    const html = days.map((d) => {
-      const prev = W.lastBefore(ui.vm.gymAll.filter((x) => x.date !== d.date), d.date);
-      const existing = ui.vm.byDate.get(d.date);
-      const overwrite = existing && Array.isArray(existing.workout) && existing.workout.length && d.date !== g.editDate;
-      const lines = d.lines.map((l) => {
-        if (!l.ok) return `<li class="is-bad"><span class="ex-raw">${esc(l.text)}</span><span class="cmp is-bad">nie rozpoznano, zapisze się jako tekst</span></li>`;
-        const it = Object.assign({ key: W.keyOf(l.ex.name), text: l.text }, l.ex);
-        const last = prev.get(it.key);
-        const cmp = W.compare(last || null, it);
-        const was = last ? `<small class="was">ostatnio ${esc(U.fmtShort(last.date))}: ${last.kg != null ? `${esc(W.fmtKg(last.kg))} kg · ` : ''}${esc(W.formatSets(last.reps))}</small>` : '';
-        return `<li>${exLine(it)}${cmpBadge(cmp)}${was}</li>`;
-      }).join('');
-      const head = `${esc(U.fmtDay(d.date))}${d.training ? `, ${esc(d.training)}` : ''}`;
-      return `<section class="pv-day"><h3>${head}${overwrite ? ' <span class="cmp is-down">zastąpi zapisany</span>' : ''}</h3>` +
-        (d.lines.length ? `<ul>${lines}</ul>` : '<p class="hint">Brak ćwiczeń: ten dzień zostanie pominięty.</p>') + '</section>';
-    }).join('');
-    $('#w-preview').innerHTML = html;
-  }
-
-  function disarmGymDelete() {
-    clearTimeout(ui.gym.timer);
-    ui.gym.armed = false;
-    const b = $('#w-delete');
-    b.textContent = 'Usuń trening';
-    b.classList.remove('is-armed');
-  }
-
-  async function onGymSave(ev) {
-    ev.preventDefault();
-    if (ui.busy) return;
-    const err = $('#w-error');
-    const fail = (t) => { err.hidden = false; err.textContent = t; };
-    const days = readGym().filter((d) => d.lines.length);
-    if (!days.length) return fail('Wpisz przynajmniej jedno ćwiczenie, np. „Pull up 20 - 2x6, 1x5”.');
-    if (days.some((d) => d.date > U.todayKey())) return fail('Trening nie może być z przyszłości.');
-    err.hidden = true;
-    const list = days.map((d) => ({ date: d.date, training: d.training, lines: d.lines.map((l) => l.text) }));
-    // Editing a day and moving it to another date: the old day loses its session.
-    const g = ui.gym;
-    if (g.editDate && !days.some((d) => d.header) && !list.some((d) => d.date === g.editDate)) list.push({ date: g.editDate, lines: [] });
-    // Progress for the toast, before the save changes the history.
-    let ups = 0;
-    days.forEach((d) => {
-      const prev = W.lastBefore(ui.vm.gymAll.filter((x) => x.date !== d.date), d.date);
-      d.lines.forEach((l) => {
-        if (!l.ok) return;
-        const it = Object.assign({ key: W.keyOf(l.ex.name) }, l.ex);
-        if (W.compare(prev.get(it.key) || null, it).dir === 'up') ups++;
-      });
-    });
-    const btn = $('#w-save');
-    setBusy(true, btn, 'Zapisuję…');
-    try {
-      const res = await store.saveWorkouts(list);
-      setBusy(false, btn);
-      closeSheet(gymSheet, true);
-      update('save', {});
-      const what = days.length === 1 ? 'Trening zapisany' : `Zapisano ${days.length} ${U.plural(days.length, 'trening', 'treningi', 'treningów')}`;
-      toast(res.unchanged ? 'Bez zmian' : `${what}.${ups ? ` ${ups} ${U.plural(ups, 'progres', 'progresy', 'progresów')}.` : ''}`);
-    } catch (e) {
-      setBusy(false, btn);
-      fail(e.message);
-    }
-  }
-
-  async function onGymDelete() {
-    const b = $('#w-delete');
-    if (!ui.gym.armed) {
-      ui.gym.armed = true;
-      b.textContent = 'Na pewno usunąć?';
-      b.classList.add('is-armed');
-      ui.gym.timer = setTimeout(disarmGymDelete, 4000);
-      return;
-    }
-    disarmGymDelete();
-    setBusy(true, b, 'Usuwam…');
-    try {
-      await store.saveWorkouts([{ date: ui.gym.editDate, lines: [] }]);
-      setBusy(false, b);
-      closeSheet(gymSheet, true);
-      update('save', {});
-      toast('Trening usunięty');
-    } catch (e) {
-      setBusy(false, b);
-      $('#w-error').hidden = false;
-      $('#w-error').textContent = e.message;
-    }
-  }
+  const openGym = (date) => G.open(date);
 
   function bindGym() {
+    G.init({ vm: () => ui.vm, toast, busy: () => ui.busy, setBusy, openSettings, update, trainingColor, exLine, cmpBadge });
     $('#btn-gym').addEventListener('click', () => openGym());
     $('#q-gym').addEventListener('click', () => openGym());
     $('#btn-sessions-more').addEventListener('click', () => { ui.sessionLimit += 10; renderGym(ui.vm); });
@@ -1390,40 +1298,6 @@
       const b = ev.target.closest('.ex-row');
       if (b) openExercise(b.dataset.key);
     });
-    $('#gym-form').addEventListener('submit', onGymSave);
-    $('#w-delete').addEventListener('click', onGymDelete);
-    $('#w-text').addEventListener('input', () => { ui.gym.touched = true; renderGymPreview(); });
-    $('#w-date').addEventListener('change', () => {
-      const d = $('#w-date').value;
-      if (!U.isValidKey(d) || d > U.todayKey()) return;
-      if (!ui.gym.touched) fillGym(d, gymTraining());
-      else renderGymPreview();
-    });
-    $$('.gym-day').forEach((b) => b.addEventListener('click', () => {
-      const d = U.addDays(U.todayKey(), Number(b.dataset.offset));
-      $('#w-date').value = d;
-      if (!ui.gym.touched) fillGym(d, gymTraining());
-      else {
-        $$('.gym-day').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-        renderGymPreview();
-      }
-    }));
-    $('#w-trainings').addEventListener('click', (ev) => {
-      const chip = ev.target.closest('[data-training]');
-      if (!chip) return;
-      const name = chip.dataset.training;
-      // A template nobody typed into follows the training; typed text stays.
-      if (!ui.gym.touched && !ui.gym.editDate) {
-        fillGym($('#w-date').value, name);
-        return;
-      }
-      pressOnly($('#w-trainings'), (b) => b === chip);
-      renderGymPreview();
-    });
-    $$('[data-close]', gymSheet).forEach((b) => b.addEventListener('click', () => closeSheet(gymSheet)));
-    gymSheet.addEventListener('click', (ev) => { if (ev.target === gymSheet) closeSheet(gymSheet); });
-    gymSheet.addEventListener('cancel', (ev) => { if (ui.busy) ev.preventDefault(); });
-    gymSheet.addEventListener('close', disarmGymDelete);
   }
 
   const TAB_KEY = 'dziennik-formy.tab';
@@ -1460,6 +1334,52 @@
     if (!dialog || dialog.open) return;
     dialog.showModal();
     drawCharts(id);
+  }
+
+  // The month on the calendar tab: what was done, what the plan has ahead, and the picked day under it.
+  function renderCalendar(vm) {
+    if (!ui.calDay) ui.calDay = vm.today;
+    if (!ui.calMonth) ui.calMonth = monthStart(ui.calDay);
+    const first = ui.calMonth;
+    const oldest = vm.entries.length ? monthStart(S.sorted(vm.entries)[0].date) : first;
+    $('#cal-title').textContent = U.monthTitle(first);
+    $('#cal-prev').disabled = first <= oldest;
+    $('#cal-next').disabled = first >= monthStart(P.END > vm.today ? P.END : vm.today, 1);
+    $('#cal-grid').innerHTML = DF.datepicker.grid(first, (key) => {
+      const e = vm.byDate.get(key) || {};
+      const notes = P.dayNotes(key, vm.free);
+      const marks = [];
+      if (S.isTraining(e)) marks.push(`<i class="dot t-${trainingColor(e.training, vm.settings)}"></i>`);
+      if (e.dayType === 'free' || notes.some((n) => n.kind === 'free')) marks.push('<i class="cal-star">★</i>');
+      if (e.dayType === 'sick') marks.push('<i class="cal-sick">+</i>');
+      return {
+        cls: [notes.some((n) => n.kind === 'pause') ? 'is-pause' : '', S.isLogged(e) ? 'has-g' : '', key > vm.today ? 'is-ahead' : ''].filter(Boolean).join(' '),
+        pressed: key === ui.calDay,
+        label: [S.isTraining(e) ? e.training : '', e.dayType === 'free' ? 'wolny dzień' : e.dayType === 'sick' ? 'coś mnie bierze' : '',
+          ...notes.filter((n) => n.kind !== 'holiday').map((n) => n.text)].filter(Boolean).join(', '),
+        inner: marks.length ? `<span class="cal-marks" aria-hidden="true">${marks.join('')}</span>` : ''
+      };
+    });
+    $('#cal-legend').innerHTML = vm.settings.trainings
+      .map((t) => `<span class="lg"><i class="sw sw-sq t-${trainingColor(t, vm.settings)}"></i>${esc(t)}</span>`)
+      .concat('<span class="lg"><i class="cal-star">★</i>wolny dzień</span>', '<span class="lg"><i class="cal-sick">+</i>coś mnie bierze</span>').join('');
+    renderCalendarDay(vm);
+  }
+
+  function renderCalendarDay(vm) {
+    const key = ui.calDay;
+    const e = vm.byDate.get(key) || null;
+    const notes = P.dayNotes(key, vm.free).map((n) => `<span class="chip-o is-${{ holiday: 'red', free: 'amber', pause: 'cyan', event: 'lime' }[n.kind]}">${esc(n.text)}</span>`);
+    if (e && e.dayType === 'free') notes.push('<span class="chip-o is-amber">wolny dzień</span>');
+    if (e && e.dayType === 'sick') notes.push('<span class="chip-o is-red">coś mnie bierze</span>');
+    const past = key <= vm.today;
+    const gym = e && Array.isArray(e.workout) && e.workout.length;
+    const buttons = past && store.canWrite()
+      ? `<div class="row-actions"><button type="button" class="link" data-cal="entry">${icon('i-edit')}${e ? 'Edytuj dzień' : 'Dodaj wpis'}</button>` +
+        `<button type="button" class="link" data-cal="gym">${icon('i-dumbbell')}${gym ? 'Otwórz trening' : 'Zapisz trening'}</button></div>` : '';
+    $('#cal-day').innerHTML = `<h3>${esc(capitalize(WEEKDAYS_LONG[U.weekdayIndex(key)]))}, ${esc(U.fmtLong(key))}</h3>` +
+      (notes.length ? `<div class="chip-row">${notes.join('')}</div>` : '') +
+      `<p class="card-text">${esc(e ? `${capitalize(dayDetails(e))}.` : past ? 'Brak wpisu.' : notes.length ? '' : 'Zwykły dzień planu.')}</p>${buttons}`;
   }
 
   // Week by week, newest first: a calendar row of days plus what the week averaged out to.
@@ -1569,7 +1489,7 @@
 
   function renderHeatmap(vm) {
     const s = vm.settings;
-    const firstSunday = U.addDays(U.weekStart(vm.today), -7 * (HEAT_WEEKS - 1));
+    const firstMonday = U.addDays(U.weekStart(vm.today), -7 * (HEAT_WEEKS - 1));
     const lastDay = U.addDays(U.weekStart(vm.today), 6);
     const cells = [];
     const starts = [];
@@ -1577,7 +1497,7 @@
 
     for (let w = 0; w < HEAT_WEEKS; w++) {
       for (let d = 0; d < 7; d++) {
-        const key = U.addDays(firstSunday, w * 7 + d);
+        const key = U.addDays(firstMonday, w * 7 + d);
         if (U.fromKey(key).getDate() === 1) starts.push([w, key]);
         const e = vm.byDate.get(key);
         let cls = 'hm-cell';
@@ -1595,15 +1515,15 @@
         cells.push(`<span class="${cls}" style="${style}" data-key="${key}"></span>`);
       }
     }
-    if (!starts.length || starts[0][0] >= 3) starts.unshift([0, firstSunday]);
+    if (!starts.length || starts[0][0] >= 3) starts.unshift([0, firstMonday]);
     const months = starts
       .filter(([w]) => w <= HEAT_WEEKS - 3) // a label in the last columns would stick out of the grid
       .map(([w, key]) => `<span class="hm-month" style="grid-column:${w + 2}">${U.monthShort(key)}</span>`);
-    const weekdays = [[3, 'pn'], [5, 'śr'], [7, 'pt']].map(([row, t]) => `<span class="hm-wd" style="grid-row:${row}">${t}</span>`);
+    const weekdays = [[2, 'pn'], [4, 'śr'], [6, 'pt']].map(([row, t]) => `<span class="hm-wd" style="grid-row:${row}">${t}</span>`);
 
     const heat = $('#heatmap');
     heat.innerHTML = months.join('') + weekdays.join('') + cells.join('');
-    heat.setAttribute('aria-label', `Treningi od ${U.fmtShort(firstSunday)} do ${U.fmtShort(lastDay)}: ${trainings}.`);
+    heat.setAttribute('aria-label', `Treningi od ${U.fmtShort(firstMonday)} do ${U.fmtShort(lastDay)}: ${trainings}.`);
 
     const total = vm.entries.filter(S.isTraining).length;
     $('#train-count').textContent = `${total} ${U.plural(total, 'trening', 'treningi', 'treningów')} od startu`;
@@ -1714,9 +1634,10 @@
       ? `<span class="kcal-${S.kcalState(e.kcal, s.kcalTarget)}">${U.fmtInt(e.kcal)}<small> kcal</small></span>`
       : macros ? '' : none) + macros;
     const gymCount = Array.isArray(e.workout) ? e.workout.length : 0;
+    const dayType = e.dayType ? `<span class="log-type is-${e.dayType}">${e.dayType === 'free' ? '★ wolny dzień' : '+ coś mnie bierze'}</span>` : '';
     const training = S.isTraining(e)
       ? `<i class="dot t-${trainingColor(e.training, s)}"></i>${esc(e.training)}${gymCount ? ` <small>${gymCount} ćw.</small>` : ''}`
-      : '<span class="none">bez treningu</span>';
+      : dayType || '<span class="none">bez treningu</span>';
     const mood = e.mood ? `<span title="${S.MOODS[e.mood].label}">${S.MOODS[e.mood].emoji}</span>` : '';
     const sleepParts = [];
     if (typeof e.sleep === 'number') sleepParts.push(`${U.fmtHours(e.sleep)}<small> h</small>`);
@@ -1778,6 +1699,7 @@
     }
     ui.snap = after;
     if (store.state.mode === 'github' || store.state.mode === 'local') writeSeen(after);
+    G.drawBar();
   }
 
   function celebrate(before, after, vm, info, delay) {
@@ -2169,7 +2091,7 @@
       const link = `<a href="${esc(store.fileUrl(cfg, branch))}" target="_blank" rel="noopener">${esc(`${cfg.owner}/${cfg.repo}`)}</a>`;
       const write = token ? 'Zapis włączony.' : 'Bez tokenu: tylko podgląd.';
       const weekly = cfg.staging === cfg.branch ? ''
-        : ` Wpisy zapisują się na gałęzi ${esc(cfg.staging)}, a do ${esc(cfg.branch)} trafiają jednym commitem w sobotę o 23:00 (tydzień od niedzieli do soboty).`;
+        : ` Wpisy zapisują się na gałęzi ${esc(cfg.staging)}, a do ${esc(cfg.branch)} trafiają jednym commitem w niedzielę o 23:00 (tydzień od poniedziałku do niedzieli).`;
       html = st.mode !== 'demo' && st.error
         ? `Połączenie z ${link} nie działa. ${esc(st.error.message)}`
         : `Dane z ${link}, gałąź ${esc(branch)}. ${write}${weekly}`;
@@ -2355,6 +2277,7 @@
       pressOnly($('#q-moods'), (x) => on && x === b);
       ui.quickDirty = true;
     });
+    $('#q-types').addEventListener('click', (ev) => { const b = ev.target.closest('[data-type]'); if (b) onDayType(b); });
     $('#q-more').addEventListener('click', () => openEntry());
     $('#btn-home').addEventListener('click', () => setTab('przeglad', true));
     $('#btn-fx').addEventListener('click', () => {
@@ -2386,7 +2309,7 @@
     });
     const shiftMonth = (n) => {
       if (!ui.vm) return;
-      ui.gMonth = addMonths(ui.gMonth || monthStart(ui.vm.today), n);
+      ui.gMonth = monthStart(ui.gMonth || monthStart(ui.vm.today), n);
       renderGarminDay(ui.vm);
     };
     $('#g-cal-prev').addEventListener('click', () => shiftMonth(-1));
@@ -2396,6 +2319,21 @@
       ui.gDay = ui.vm.today;
       ui.gMonth = monthStart(ui.gDay);
       renderGarminDay(ui.vm);
+    });
+    $('#cal-grid').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-date]');
+      if (!b || !ui.vm) return;
+      ui.calDay = b.dataset.date;
+      $$('#cal-grid [data-date]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      renderCalendarDay(ui.vm);
+    });
+    [['#cal-prev', -1], ['#cal-next', 1]].forEach(([sel, n]) => $(sel).addEventListener('click', () => {
+      ui.calMonth = monthStart(ui.calMonth, n);
+      renderCalendar(ui.vm);
+    }));
+    $('#cal-day').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-cal]');
+      if (b) (b.dataset.cal === 'gym' ? openGym : openEntry)(ui.calDay);
     });
     $('#g-dayview').addEventListener('click', (ev) => {
       const b = ev.target.closest('[data-edit-day]');
@@ -2435,6 +2373,7 @@
       const b = ev.target.closest('[role="tab"]');
       if (b) setTab(b.dataset.tab, true);
     });
+    ['#f-date', '#g-startDate', '#g-targetDate'].forEach((sel) => DF.datepicker.attach($(sel)));
     bindGym();
     $('#tiles').addEventListener('click', (ev) => {
       const t = ev.target.closest('.tile');
@@ -2578,6 +2517,8 @@
     setTab(tab);
     await Promise.all([store.load(), loadFonts()]);
     update('init');
+    G.resume();
+    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
   DF.app = { update, compute, openEntry, openSettings };

@@ -45,10 +45,49 @@
     return (fromKey(key).getDay() + 6) % 7; // 0 = Monday
   }
 
-  // Weeks run Sunday to Saturday, the same as the weekly commit and summary (store.weekWindow).
+  // Weeks run Monday to Sunday, the same as the weekly commit and summary (store.weekWindow).
   function weekStart(key) {
-    return addDays(key, -fromKey(key).getDay());
+    return addDays(key, -weekdayIndex(key));
   }
+
+  // First day of the month `n` months away from the month of `key`.
+  function monthStart(key, n = 0) {
+    const d = fromKey(`${key.slice(0, 8)}01`);
+    d.setMonth(d.getMonth() + n);
+    return toKey(d);
+  }
+
+  // Easter Sunday (Gregorian calendar, the anonymous algorithm).
+  function easter(year) {
+    const a = year % 19;
+    const b = Math.floor(year / 100);
+    const c = year % 100;
+    const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+    const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const n = h + l - 7 * m + 114;
+    return `${year}-${pad(Math.floor(n / 31))}-${pad((n % 31) + 1)}`;
+  }
+
+  // Polish public holidays of a year: Map of day key → name. Christmas Eve is a day off since 2025.
+  const FIXED_HOLIDAYS = [
+    ['01-01', 'Nowy Rok'], ['01-06', 'Trzech Króli'], ['05-01', 'Święto Pracy'], ['05-03', 'Święto Konstytucji 3 Maja'],
+    ['08-15', 'Wniebowzięcie NMP'], ['11-01', 'Wszystkich Świętych'], ['11-11', 'Święto Niepodległości'],
+    ['12-24', 'Wigilia'], ['12-25', 'Boże Narodzenie'], ['12-26', 'drugi dzień świąt']
+  ];
+  const holidayCache = new Map();
+  function holidays(year) {
+    if (!holidayCache.has(year)) {
+      const e = easter(year);
+      holidayCache.set(year, new Map([
+        ...FIXED_HOLIDAYS.filter(([md]) => md !== '12-24' || year >= 2025).map(([md, name]) => [`${year}-${md}`, name]),
+        [e, 'Wielkanoc'], [addDays(e, 1), 'Poniedziałek Wielkanocny'],
+        [addDays(e, 49), 'Zielone Świątki'], [addDays(e, 60), 'Boże Ciało']
+      ]));
+    }
+    return holidayCache.get(year);
+  }
+  const holidayName = (key) => holidays(Number(key.slice(0, 4))).get(key) || null;
 
   function dayRange(fromK, toK) {
     const out = [];
@@ -151,7 +190,7 @@
 
   DF.utils = {
     MINUS, WEEKDAYS,
-    toKey, fromKey, todayKey, addDays, diffDays, isValidKey, weekdayIndex, weekStart, dayRange,
+    toKey, fromKey, todayKey, addDays, diffDays, isValidKey, weekdayIndex, weekStart, monthStart, easter, holidays, holidayName, dayRange,
     fmt1, fmt2, fmtInt, fmtWeight, fmtHours, signed, weightInput, fmtDay, fmtShort, fmtRange, fmtLong, fmtRelative, monthTitle, monthShort,
     parseNumber, plural, escapeHtml, clamp
   };

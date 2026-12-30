@@ -1,7 +1,7 @@
 /* Dziennik formy: loading and saving data.
    Data lives in data/health.json in a GitHub repo, read and written through the GitHub Contents API.
    Day to day the app and Claude write to a working branch (`staging`, default "bufor"), not to main.
-   Every Saturday at 23:00 a workflow moves the week ending that day (Sunday to Saturday) to main as one
+   Every Sunday at 23:00 a workflow moves the week ending that day (Monday to Sunday) to main as one
    commit (weeklyMerge below) and rebuilds the working branch on top of it. Claude edits the same
    file from chat, so every save re-reads the file first and merges field by field instead of
    overwriting it. */
@@ -12,7 +12,9 @@
 
   const KEY_GITHUB = 'dziennik-formy.github';
   const KEY_TOKEN = 'dziennik-formy.token';
+  const KEY_CACHE = 'dziennik-formy.cache'; // the last file read from GitHub, for days without internet
   const API = 'https://api.github.com';
+  const REQUEST_MS = 20000;
   const LOCAL_FILE = '../data/health.json';
   const DEFAULT_STAGING = 'bufor';
 
@@ -38,9 +40,14 @@
   // Gym session as written in the notes app, one exercise per line: "Pull up 20 - 2x6, 1x5"
   // (web/js/workouts.js reads it). Saved from its own form, so the entry form never touches it.
   const WORKOUT_LINES = 40;
-  const WORKOUT_LINE = 120;
+  const WORKOUT_LINE = 160;
+  // Where the calories came from: "fitatu" when the sync wrote them. Typed calories have no such key.
+  const FOOD_FIELDS = ['kcal', 'protein', 'fat', 'carbs'];
+  // "free" = the free day (once every three weeks), "sick" = "Coś mnie bierze" (48 h without the gym).
+  const DAY_TYPES = ['free', 'sick'];
   // Key order in the file: what you log, then Garmin's numbers, the gym session, the note last.
-  const ENTRY_FIELDS = [...FORM_FIELDS.filter((k) => k !== 'note'), ...GARMIN_FIELDS, 'workout', 'note'];
+  const ENTRY_FIELDS = ['weight', ...FOOD_FIELDS, 'kcalFrom', 'training', 'mood', 'sleep', 'sleepScore', 'dayType',
+    ...GARMIN_FIELDS, 'gym', 'workout', 'note'];
   const HRV_STATUSES = ['balanced', 'unbalanced', 'low', 'poor'];
 
   // Valid ranges, shared by the file parser and the forms so both accept the same values.
@@ -125,6 +132,7 @@
       const g = U.parseNumber(raw[key]);
       if (g != null && g >= LIMITS.macro[0] && g <= LIMITS.macro[1]) e[key] = Math.round(g);
     });
+    if (raw.kcalFrom === 'fitatu' && e.kcal !== undefined) e.kcalFrom = 'fitatu';
     if (typeof raw.training === 'string' && raw.training.trim()) e.training = raw.training.trim();
     const mood = U.parseNumber(raw.mood);
     if (mood != null && mood >= 1 && mood <= 5) e.mood = Math.round(mood);
@@ -132,6 +140,7 @@
     if (sleep != null && sleep >= 0 && sleep <= 24) e.sleep = Math.round(sleep * 100) / 100;
     const sleepScore = U.parseNumber(raw.sleepScore);
     if (sleepScore != null && sleepScore >= 0 && sleepScore <= 100) e.sleepScore = Math.round(sleepScore);
+    if (DAY_TYPES.includes(raw.dayType)) e.dayType = raw.dayType;
     const int = (k, [lo, hi]) => {
       const n = U.parseNumber(raw[k]);
       if (n != null && n >= lo && n <= hi) e[k] = Math.round(n);
@@ -147,6 +156,7 @@
     const vo2 = U.parseNumber(raw.vo2max);
     if (vo2 != null && vo2 >= LIMITS.vo2max[0] && vo2 <= LIMITS.vo2max[1]) e.vo2max = Math.round(vo2 * 10) / 10;
     if (typeof raw.activity === 'string' && raw.activity.trim()) e.activity = raw.activity.trim().slice(0, 200);
+    if (typeof raw.gym === 'string' && raw.gym.trim()) e.gym = raw.gym.trim().slice(0, 40);
     if (Array.isArray(raw.workout)) {
       const lines = raw.workout
         .filter((x) => typeof x === 'string' && x.trim())
@@ -346,14 +356,21 @@
     const token = getToken();
     if (token) headers.Authorization = `Bearer ${token}`;
     if (body) headers['Content-Type'] = 'application/json';
-    let res;
+    // A gym basement: the request may hang instead of failing, so it gets a time limit.
+    const abort = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = abort ? setTimeout(() => abort.abort(), REQUEST_MS) : 0;
     try {
-      res = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
-    } catch (_) {
-      throw new StoreError('network', 'Brak połączenia z GitHubem. Sprawdź internet i spróbuj ponownie.');
+      let res;
+      try {
+        res = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', signal: abort ? abort.signal : undefined });
+        if (res.ok) return await res.json();
+      } catch (_) {
+        throw new StoreError('network', 'Brak połączenia z GitHubem. Sprawdź internet i spróbuj ponownie.');
+      }
+      throw await httpError(res, cfg, method, branch);
+    } finally {
+      clearTimeout(timer);
     }
-    if (res.ok) return res.json();
-    throw await httpError(res, cfg, method, branch);
   }
 
   async function fetchBranchFile(cfg, branch) {
@@ -403,9 +420,24 @@
     branch: null, // where the data came from: the working branch, or main before its first save
     config: null,
     loadedAt: 0,
+    cachedAt: 0, // when the copy on this phone was made, if that's what is shown
     error: null
   };
   let beforeDemo = null;
+
+  // The last good copy stays in this browser, so the diary opens (and the gym form knows the last
+  // weights) without internet. Saving still goes through GitHub only.
+  const cacheId = (cfg) => `${cfg.owner}/${cfg.repo}/${cfg.path}`;
+  function writeCache(cfg) {
+    writeLocal(KEY_CACHE, JSON.stringify({ id: cacheId(cfg), at: Date.now(), text: serialize(state.data) }));
+  }
+  function readCache(cfg) {
+    try {
+      const c = JSON.parse(readLocal(KEY_CACHE) || 'null');
+      if (!c || c.id !== cacheId(cfg)) return;
+      Object.assign(state, { data: parse(c.text, cfg.path), cachedAt: c.at });
+    } catch (_) { /* no usable copy: the banner says what's wrong */ }
+  }
 
   async function load() {
     if (state.mode === 'demo') return state;
@@ -414,8 +446,10 @@
     if (cfg) {
       try {
         const file = await fetchFile(cfg);
-        Object.assign(state, { mode: 'github', data: file.data, sha: file.sha, branch: file.branch, error: null });
+        Object.assign(state, { mode: 'github', data: file.data, sha: file.sha, branch: file.branch, error: null, cachedAt: 0 });
+        writeCache(cfg);
       } catch (err) {
+        if (err.kind === 'network' && !state.loadedAt) readCache(cfg);
         // Keep whatever was shown before; the banner explains what went wrong.
         Object.assign(state, { mode: 'github', error: err instanceof StoreError ? err : new StoreError('http', String(err)) });
       }
@@ -465,14 +499,16 @@
       }
       const next = normalize(mutate(clone(fresh.data)));
       if (fresh.sha && serialize(next) === serialize(fresh.data)) {
-        Object.assign(state, { mode: 'github', data: next, sha: fresh.sha, branch: fresh.branch, error: null, loadedAt: Date.now() });
+        Object.assign(state, { mode: 'github', data: next, sha: fresh.sha, branch: fresh.branch, error: null, loadedAt: Date.now(), cachedAt: 0 });
+        writeCache(cfg);
         return { url: null, unchanged: true };
       }
       const msg = typeof message === 'function' ? message(next) : message;
       try {
         if (fresh.branch !== cfg.staging) await createStaging(cfg);
         const res = await putFile(cfg, serialize(next), fresh.sha, msg);
-        Object.assign(state, { mode: 'github', data: next, sha: res.content ? res.content.sha : null, branch: cfg.staging, error: null, loadedAt: Date.now() });
+        Object.assign(state, { mode: 'github', data: next, sha: res.content ? res.content.sha : null, branch: cfg.staging, error: null, loadedAt: Date.now(), cachedAt: 0 });
+        writeCache(cfg);
         return { url: res.commit && res.commit.html_url ? res.commit.html_url : null };
       } catch (err) {
         if (err.kind === 'conflict' && attempt < 3) {
@@ -513,6 +549,7 @@
       if (!touched) return;
       if (blank(mine)) delete merged[f];
       else merged[f] = mine;
+      if (FOOD_FIELDS.includes(f)) delete merged.kcalFrom; // typed by hand: the sync leaves it alone from now on
     });
     return merged;
   }
@@ -528,24 +565,44 @@
     }, (next) => entryMessage(next.entries.find((e) => e.date === date), date));
   }
 
-  // Gym sessions: [{ date, training, lines }], one commit for all of them (a whole pasted note).
-  // Sets `workout` and, when given, `training`; empty `lines` removes the session but keeps the day.
+  // Gym sessions: [{ date, training, gym, lines }], one commit for all of them (a whole pasted note).
+  // Sets `workout` and, when given, `training` and `gym`; empty `lines` removes the session but keeps the day.
   function saveWorkouts(days) {
     const list = (days || []).filter((d) => d && U.isValidKey(d.date));
     if (!list.length) return Promise.resolve({ url: null, unchanged: true });
+    return commit((data) => putWorkouts(data, list), workoutMessage(list));
+  }
+
+  function putWorkouts(data, list) {
+    list.forEach((d) => {
+      const i = data.entries.findIndex((e) => e.date === d.date);
+      const e = i >= 0 ? data.entries[i] : { date: d.date };
+      const lines = (d.lines || []).filter((x) => typeof x === 'string' && x.trim());
+      if (lines.length) e.workout = lines;
+      else { delete e.workout; delete e.gym; }
+      if (d.training) e.training = d.training;
+      if (d.gym && lines.length) e.gym = d.gym;
+      if (i >= 0) data.entries[i] = e;
+      else data.entries.push(e);
+    });
+    return data;
+  }
+
+  // The file as it will look once the sessions waiting on this phone are sent.
+  const withWorkouts = (data, list) => (list.length ? normalize(putWorkouts(clone(data), list)) : data);
+
+  // "free", "sick" or null for a day.
+  function setDayType(date, type) {
+    const word = type === 'free' ? 'wolny dzień' : type === 'sick' ? 'coś mnie bierze' : 'zwykły dzień';
     return commit((data) => {
-      list.forEach((d) => {
-        const i = data.entries.findIndex((e) => e.date === d.date);
-        const e = i >= 0 ? data.entries[i] : { date: d.date };
-        const lines = (d.lines || []).filter((x) => typeof x === 'string' && x.trim());
-        if (lines.length) e.workout = lines;
-        else delete e.workout;
-        if (d.training) e.training = d.training;
-        if (i >= 0) data.entries[i] = e;
-        else data.entries.push(e);
-      });
+      const i = data.entries.findIndex((e) => e.date === date);
+      const e = i >= 0 ? data.entries[i] : { date };
+      if (type) e.dayType = type;
+      else delete e.dayType;
+      if (i >= 0) data.entries[i] = e;
+      else data.entries.push(e);
       return data;
-    }, workoutMessage(list));
+    }, `log: ${date} (${word})`);
   }
 
   function workoutMessage(days) {
@@ -667,12 +724,43 @@
 
   const garminMessage = (days) => `garmin: ${days.join(', ')}`;
 
+  // ---------- Fitatu ----------
+
+  // Daily totals from the phone (relay/fitatu-relay.gs) → the diary. They come several times a day and
+  // each one replaces the previous. Calories or macros typed by hand (no `kcalFrom`) always win.
+  function applyFitatu(data, days, today = U.todayKey()) {
+    const next = clone(data);
+    const changed = [];
+    (Array.isArray(days) ? days : []).forEach((d) => {
+      if (!d || !U.isValidKey(d.date) || d.date > today || U.diffDays(d.date, today) > 31) return;
+      const kcal = U.parseNumber(d.kcal);
+      if (kcal == null || kcal <= 0 || kcal > LIMITS.kcal[1]) return;
+      const i = next.entries.findIndex((e) => e.date === d.date);
+      const before = i >= 0 ? next.entries[i] : { date: d.date };
+      if (before.kcalFrom !== 'fitatu' && FOOD_FIELDS.some((k) => before[k] !== undefined)) return;
+      const e = Object.assign({}, before, { kcal, kcalFrom: 'fitatu' });
+      DF.stats.MACROS.forEach(({ key }) => {
+        const g = U.parseNumber(d[key]);
+        if (g != null) e[key] = g;
+        else delete e[key];
+      });
+      const clean = cleanEntry(e);
+      if (JSON.stringify(clean) === JSON.stringify(cleanEntry(before))) return;
+      if (i >= 0) next.entries[i] = clean;
+      else next.entries.push(clean);
+      changed.push(clean);
+    });
+    return { data: normalize(next), days: changed.sort(DF.stats.byDate) };
+  }
+
+  const fitatuMessage = (days) => `fitatu: ${days.map((e) => `${e.date} (${e.kcal} kcal)`).join(', ')}`;
+
   // ---------- weekly commit to main ----------
 
-  // The finished week on a given day: Sunday to the last Saturday before `today`.
-  // On Sunday 2026-10-11 that is 2026-10-04 to 2026-10-10.
+  // The finished week on a given day: Monday to the last Sunday before `today`.
+  // On Monday 2027-01-11 that is 2027-01-04 to 2027-01-10.
   function weekWindow(today) {
-    const end = U.addDays(U.weekStart(today), -1); // the Saturday before the current week
+    const end = U.addDays(U.weekStart(today), -1); // the Sunday before the current week
     return { start: U.addDays(end, -6), end };
   }
 
@@ -826,10 +914,11 @@
 
   DF.store = {
     DEFAULT_SETTINGS, ENTRY_FIELDS, MACRO_TARGETS, LIMITS, StoreError, state,
-    load, canWrite, upsertEntry, deleteEntry, saveSettings, saveWorkouts, workoutMessage, enterDemo, exitDemo,
+    load, canWrite, upsertEntry, deleteEntry, saveSettings, saveWorkouts, withWorkouts, setDayType, workoutMessage, enterDemo, exitDemo,
+    readLocal, writeLocal,
     getConfig, saveConfig, clearConfig, getToken, setToken, clearToken, fileUrl,
     normalize, normalizeSettings, cleanEntry, serialize, parse, entryMessage, settingsMessage, demoData,
     weekWindow, weeklyMerge, weeklyMessage,
-    FORM_FIELDS, GARMIN_FIELDS, HRV_STATUSES, mergeForm, applyGarmin, activitySummary, garminMessage
+    FORM_FIELDS, GARMIN_FIELDS, HRV_STATUSES, mergeForm, applyGarmin, activitySummary, garminMessage, applyFitatu, fitatuMessage
   };
 })(window.DF = window.DF || {});

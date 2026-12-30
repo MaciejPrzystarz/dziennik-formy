@@ -14,7 +14,11 @@ web/                          aplikacja (tylko to publikuje GitHub Pages)
   config.js                   owner/repo z danymi (MaciejPrzystarz/dziennik-formy)
 data/health.json              dane, jedyne źródło prawdy
 tests/                        testy obliczeń i formatu danych (index.html w przeglądarce, run.mjs w Node)
-web/js/workouts.js            odczyt treningów zapisanych jak w notatkach
+web/js/workouts.js            odczyt treningów zapisanych jak w notatkach, e1RM
+web/js/plan.js                plan treningów i kalendarz redukcji 2027
+web/js/gymform.js  draft.js   formularz treningu i szkic na telefonie
+web/sw.js                     otwieranie aplikacji bez internetu
+relay/fitatu-relay.gs         kalorie z Fitatu: skrypt Google Apps Script
 CLAUDE.md                     zasady edycji danych dla Claude'a
 .github/workflows/pages.yml   deploy web/ na GitHub Pages
 .github/workflows/tests.yml   testy przy każdej zmianie w web/js/ i tests/
@@ -66,15 +70,15 @@ z tego samego dnia się nie nadpisują. Po powrocie do karty dane odświeżają 
 ## Jeden commit na tydzień
 
 Wpisy z aplikacji i z czatu zapisują się na gałęzi `bufor` i od razu są widoczne na stronie. Na `main` trafiają raz
-w tygodniu: w sobotę o 23:00 `.github/workflows/weekly.yml` przenosi tydzień od niedzieli do soboty jednym commitem
-(np. 10.10 → 4.10–10.10), a `bufor` przebudowuje na nowym `main`. Wpis z soboty po 23:00 idzie z kolejnym tygodniem.
-Podsumowanie tygodnia przychodzi mailem w niedzielę o 10:00.
+w tygodniu: w niedzielę o 23:00 `.github/workflows/weekly.yml` przenosi tydzień od poniedziałku do niedzieli jednym commitem
+(np. 10.01 → 4.01–10.01), a `bufor` przebudowuje na nowym `main`. Wpis z niedzieli po 23:00 idzie z kolejnym tygodniem.
+Podsumowanie tygodnia przychodzi mailem w poniedziałek o 8:00.
 
 ## Garmin
 
 `.github/workflows/garmin.yml` pięć razy dziennie pobiera z Garmin Connect: sen i ocenę snu, wagę, kroki, tętno
 spoczynkowe, stres, Body Battery, HRV ze statusem, VO2max i aktywności. Zapisuje je na `bufor`, więc są od razu na stronie
-(linia pod wpisem dnia, kroki i tętno/HRV w kartach tygodni) i w niedzielnym podsumowaniu. Sen, wagę i trening wpisane
+(linia pod wpisem dnia, kroki i tętno/HRV w kartach tygodni) i w cotygodniowym podsumowaniu. Sen, wagę i trening wpisane
 ręcznie Garmin zostawia w spokoju. Działa przez nieoficjalną bibliotekę
 [garminconnect](https://github.com/cyberjunky/python-garminconnect): Garmin jej nie wspiera, więc po zmianie logowania
 u Garmina może przestać działać, dopóki biblioteka nie dostanie poprawki.
@@ -94,13 +98,38 @@ Podłączenie (raz):
 
 Gdy Garmin przez ponad 30 dni nie był synchronizowany albo workflow pisze o błędzie logowania: punkt 2 i 3 jeszcze raz.
 
+## Kalorie z Fitatu
+
+Fitatu → Health Connect → HC Webhook (telefon) → `relay/fitatu-relay.gs` (Twój Google Apps Script) →
+`.github/workflows/fitatu.yml` → `data/health.json`. Idą tylko sumy dnia, bez nazw posiłków. Kalorie wpisane ręcznie zawsze
+wygrywają.
+
+Podłączenie (raz):
+
+1. Telefon: Health Connect → dane i dostęp → Odżywianie. Mają tam być wpisy z Fitatu. Jeśli ich nie ma: Fitatu → Ustawienia →
+   Powiązane aplikacje → Health Connect i włącz zapisywanie posiłków.
+2. Token: GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token, Only select repositories →
+   `dziennik-formy`, Contents: Read and write.
+3. https://script.google.com → Nowy projekt. Wklej całą zawartość `relay/fitatu-relay.gs` w miejsce kodu i zapisz.
+4. Ustawienia projektu (koło zębate) → Właściwości skryptu → dodaj `KEY` (długi losowy tekst, np. z menedżera haseł)
+   i `GITHUB_TOKEN` (token z punktu 2).
+5. Wdróż → Nowe wdrożenie → typ: Aplikacja internetowa. Wykonaj jako: Ja. Kto ma dostęp: Każdy. Zatwierdź dostęp
+   i skopiuj adres kończący się na `/exec`.
+6. Telefon: zainstaluj HC Webhook z Google Play. Zezwól tylko na Nutrition.
+7. HC Webhook: adres `<adres z punktu 5>?key=<KEY>`, typ danych Nutrition, Resolution: **Daily**, tryb Interval co 60 minut, zapisz.
+8. Sync Now. W Webhook Log ma być kod 200, a na GitHubie w Actions uruchomienie „Fitatu”. W aplikacji przy kaloriach
+   pojawi się „z Fitatu”.
+
+Gdy sumy przestają przychodzić: na telefonie wyłącz oszczędzanie baterii dla HC Webhook, a w skrypcie sprawdź Wykonania.
+Po zmianie kodu skryptu trzeba zrobić nową wersję wdrożenia.
+
 ## Format danych
 
 ```json
 {
-  "settings": {"name": "Maciej", "startDate": "2026-09-28", "startWeight": 86.5, "targetWeight": 78,
-               "targetDate": "2027-03-31", "kcalTarget": 2450, "proteinTarget": 160, "weeklyTrainings": 4,
-               "trainings": ["Upper A", "Lower", "Upper B", "Rower"]},
+  "settings": {"name": "Maciej", "startDate": "2027-01-03", "startWeight": 86.5, "targetWeight": 79,
+               "targetDate": "2027-05-31", "kcalTarget": 2275, "proteinTarget": 170, "weeklyTrainings": 3,
+               "trainings": ["Upper A", "Upper B", "Lower"]},
   "entries": [
     {"date": "2026-09-28", "weight": 84.2, "kcal": 2450, "protein": 160, "fat": 70, "carbs": 290, "training": "Upper A", "mood": 4, "sleep": 7.5, "sleepScore": 82, "note": "..."}
   ]
@@ -111,26 +140,33 @@ Jeden wpis na dzień. Wszystkie pola poza `date` są opcjonalne. Trening na sił
 `workout`, w formacie z notatek: `"workout": ["Pull up 20 - 2x6, 1x5", "M bench press 90 - 2x8"]`. Dzięki temu idzie
 do repo tą samą drogą co reszta: zapis na `bufor`, raz w tygodniu jeden commit na `main`. `mood`: 1 źle, 2 słabo, 3 OK, 4 dobrze, 5 petarda.
 `sleep`: godziny snu (np. 7.5), `sleepScore`: ocena snu 0–100. `protein`, `fat`, `carbs`: gramy białka, tłuszczów
-i węglowodanów. Cele makro (`proteinTarget`, `fatTarget`, `carbsTarget`) są opcjonalne.
+i węglowodanów. Cele makro (`proteinTarget`, `fatTarget`, `carbsTarget`) są opcjonalne. `gym`: siłownia, `dayType`: `free` (wolny
+dzień) albo `sick` (coś mnie bierze), `kcalFrom`: `fitatu`, gdy kalorie przyszły z synchronizacji.
 
 ## Siłownia
 
-Zakładka Siłownia → Zapisz trening. Ćwiczenia wpisuje się tak jak w notatkach, jedno na linię: `Pull up 20 - 2x6, 1x5`
-(nazwa, ciężar w kg, myślnik, serie; `(!)` zostaje). Można wkleić całą notatkę z datami (`19.11 (upper B)` w pierwszej
-linii): każdy trening trafi na swój dzień, wszystko w jednym zapisie.
+Zakładka Siłownia → Zapisz trening. Formularz podpowiada następny trening z kolejki i rozkłada ćwiczenia z planu.
 
-- Formularz podpowiada następny trening z rotacji (Upper A → Lower → Upper B, rower pomijany) i wpisuje ćwiczenia
-  z ostatniego razu: zostaje poprawić ciężary i serie.
-- Przy każdym ćwiczeniu widać, co było ostatnio, i zmianę: najpierw ciężar, przy tym samym ciężarze suma powtórzeń.
-- Lista ćwiczeń: ostatni wynik, rekord, wykres ciężaru i powtórzeń w kolejnych treningach.
-- Linie, których nie da się odczytać, zapisują się jako zwykły tekst (oznaczone w podglądzie).
+- **Klikanie:** ciężar i powtórzenia są wpisane z ostatniego razu na tej siłowni. Popraw, co trzeba, i stuknij RIR: to zalicza
+  serię. „Zamień” pokazuje zamienniki, resztę planu i ćwiczenia z historii, można też wpisać własne.
+- **Tekst:** jak w notatkach, jedno ćwiczenie na linię: `Pull up 20 - 1x7 (RIR 1), 1x6 (RIR 0)`. Można wkleić całą notatkę
+  z datami (`19.11 (upper B)` w pierwszej linii): każdy trening trafi na swój dzień.
+- **Szkic:** każda zmiana od razu zapisuje się na telefonie. Po wyjściu z aplikacji formularz wraca sam, a po zamknięciu zostaje
+  pasek „Trening w toku”. Szkic znika dopiero po udanym zapisie albo „Odrzuć”.
+- **Bez internetu:** aplikacja się otwiera, a zapisany trening czeka na telefonie i wysyła się sam, gdy wróci zasięg.
+- **Kolejka:** idzie trening robiony najdawniej. Nogi czekają na piątek albo sobotę, chyba że minęły już ponad 2 tygodnie.
+  Po takiej przerwie dwa pierwsze treningi nóg są lekkie: po 1 serii, RIR 3.
+- **Postęp:** e1RM = kg × (1 + (powtórzenia + RIR) / 30), przy podciąganiu z wagą ciała. Strzałka przy ćwiczeniu porównuje średnią
+  z 3 ostatnich treningów z 3 wcześniejszymi; do 3% to „stoi”. Przy pojedynczym treningu ten sam ciężar porównują
+  powtórzenia, a inny ciężar e1RM.
 
 ## Jak liczone są wskaźniki
 
 - Sztanga: każdy kilogram celu to talerz (maks. 10 talerzy, przy większym celu talerz waży więcej).
   Liczy się średnia z 7 dni, więc jednodniowe wahania nie zdejmują talerzy.
 - Tempo: nachylenie wagi z ostatnich 3 tygodni. Prognoza: data osiągnięcia celu przy tym tempie.
-- Kalorie „w celu”: od 85% do 105% `kcalTarget`; powyżej 105% dzień jest „ponad cel”.
+- Kalorie „w celu”: od 85% do 105% `kcalTarget`; powyżej 105% dzień jest „ponad cel”. Wolny dzień i niepełny dzisiejszy dzień
+  z Fitatu nie wchodzą do średniej z 7 dni na przeglądzie.
 - Sen: 7 h i więcej to noc „wystarczająca” (niebieski słupek), mniej to szary. Ocena snu ma osobny wykres 0–100.
 - Makro: wykres pokazuje kalorie z każdego makro (białko i węgle 4 kcal/g, tłuszcze 9). Gdy w formularzu są wszystkie
   trzy, a pole kalorii jest puste, kalorie uzupełniają się same.

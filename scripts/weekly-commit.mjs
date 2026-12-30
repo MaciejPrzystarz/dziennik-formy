@@ -1,4 +1,4 @@
-// Weekly commit: moves the finished week (Sunday to Saturday) from the working branch to main.
+// Weekly commit: moves the finished week (Monday to Sunday) from the working branch to main.
 // Usage (TZ=Europe/Warsaw): node scripts/weekly-commit.mjs <main file> <working branch file> [today RRRR-MM-DD] [--base <file>]
 // --base: the file where the working branch split off main (git merge-base). With it, days saved
 // straight to main survive, and <working branch file> is rewritten with main's days merged in.

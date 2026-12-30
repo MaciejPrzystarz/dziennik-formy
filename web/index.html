@@ -72,7 +72,7 @@
       <nav class="tabs" id="tabs" aria-label="Widok" hidden>
         <div class="tabs-inner" role="tablist">
           <button type="button" role="tab" id="tab-przeglad" data-tab="przeglad" aria-selected="true"><svg aria-hidden="true"><use href="#i-home"/></svg><span>Przegląd</span></button>
-          <button type="button" role="tab" id="tab-tygodnie" data-tab="tygodnie" aria-selected="false"><svg aria-hidden="true"><use href="#i-weeks"/></svg><span>Tygodnie</span></button>
+          <button type="button" role="tab" id="tab-tygodnie" data-tab="tygodnie" aria-selected="false"><svg aria-hidden="true"><use href="#i-weeks"/></svg><span>Kalendarz</span></button>
           <button type="button" role="tab" id="tab-dziennik" data-tab="dziennik" aria-selected="false"><svg aria-hidden="true"><use href="#i-log"/></svg><span>Dziennik</span></button>
           <button type="button" role="tab" id="tab-silownia" data-tab="silownia" aria-selected="false"><svg aria-hidden="true"><use href="#i-dumbbell"/></svg><span>Siłownia</span></button>
           <button type="button" role="tab" id="tab-garmin" data-tab="garmin" aria-selected="false"><svg aria-hidden="true"><use href="#i-watch"/></svg><span>Garmin</span></button>
@@ -101,6 +101,8 @@
       <p class="hud-line" id="today-line">// ładuję dane</p>
       <span class="streak" id="streak" hidden></span>
     </div>
+
+    <div class="banner draft-bar" id="draft-bar" hidden></div>
 
     <div class="banner" id="banner" hidden>
       <div class="banner-inner">
@@ -154,7 +156,7 @@
                 </div>
               </div>
               <div class="inner-pill">
-                <label class="ip-label" for="q-kcal">Kalorie</label>
+                <label class="ip-label" for="q-kcal">Kalorie<small id="q-kcal-from" hidden> z Fitatu</small></label>
                 <div class="kcal-pill" id="kcal-pill">
                   <i class="kcal-fill" id="kcal-fill" aria-hidden="true"></i>
                   <input id="q-kcal" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="np. 2450">
@@ -168,6 +170,10 @@
                   <span class="unit">kg</span>
                 </div>
               </div>
+            </div>
+            <div class="day-types" id="q-types" role="group" aria-label="Rodzaj dnia">
+              <button type="button" class="chip" data-type="free" aria-pressed="false">Wolny dzień</button>
+              <button type="button" class="chip" data-type="sick" aria-pressed="false">Coś mnie bierze</button>
             </div>
             <p class="form-error" id="q-error" role="alert" hidden></p>
             <button type="submit" class="btn-wide" id="q-save">Zapisz dzień</button>
@@ -373,12 +379,14 @@
             <p class="block-note" id="ex-note"></p>
           </div>
           <div class="legend" aria-hidden="true">
-            <span class="lg"><i class="sw sw-line" style="--c: var(--plate-red)"></i>ciężar</span>
+            <span class="lg"><i class="sw sw-line" style="--c: var(--plate-green)"></i>e1RM</span>
+            <span class="lg"><i class="sw sw-dash" style="--c: var(--plate-red)"></i>ciężar</span>
             <span class="lg"><i class="sw sw-bar" style="--c: var(--plate-blue)"></i>powtórzenia w sumie</span>
           </div>
           <div class="chart-box">
-            <canvas id="chart-exercise" role="img" aria-label="Wykres ciężaru i powtórzeń w kolejnych treningach"></canvas>
+            <canvas id="chart-exercise" role="img" aria-label="Wykres e1RM, ciężaru i powtórzeń w kolejnych treningach"></canvas>
           </div>
+          <p class="caption">e1RM to szacowany ciężar na jedno powtórzenie: kg × (1 + powtórzenia / 30), z doliczonym RIR. Strzałka porównuje średnią z 3 ostatnich treningów z 3 wcześniejszymi, bo pojedynczy trening waha się o ok. 3%.</p>
           <div class="table-scroll">
             <table class="gtable ex-table" id="ex-table"></table>
           </div>
@@ -399,13 +407,26 @@
       </dialog>
       </div>
 
+      <!-- The month: Monday first, Polish holidays in red, trainings, free days and sick days. -->
+      <section class="card cal-card" id="calendar" data-panel="tygodnie" aria-labelledby="cal-title" hidden>
+        <div class="g-cal-head">
+          <button type="button" class="icon-btn" id="cal-prev" aria-label="Poprzedni miesiąc"><svg aria-hidden="true"><use href="#i-arrow-l"/></svg></button>
+          <h2 class="g-cal-title" id="cal-title" aria-live="polite"></h2>
+          <button type="button" class="icon-btn" id="cal-next" aria-label="Następny miesiąc"><svg aria-hidden="true"><use href="#i-arrow-r"/></svg></button>
+        </div>
+        <div class="g-cal-wd" aria-hidden="true"><span>pn</span><span>wt</span><span>śr</span><span>czw</span><span>pt</span><span>sob</span><span>nd</span></div>
+        <div class="g-cal-grid" id="cal-grid"></div>
+        <div class="cal-day" id="cal-day" aria-live="polite"></div>
+        <div class="legend" id="cal-legend"></div>
+      </section>
+
       <section class="block weeks" id="weeks" data-panel="tygodnie" aria-labelledby="h-weeks" hidden>
         <div class="block-head">
           <h2 id="h-weeks">Tygodnie</h2>
           <p class="block-note" id="weeks-note"></p>
         </div>
         <div class="wk-head" aria-hidden="true">
-          <span>nd</span><span>pn</span><span>wt</span><span>śr</span><span>czw</span><span>pt</span><span>sob</span>
+          <span>pn</span><span>wt</span><span>śr</span><span>czw</span><span>pt</span><span>sob</span><span>nd</span>
         </div>
         <div id="weeks-list"></div>
         <button type="button" class="btn btn-outline" id="btn-weeks-more" hidden>Pokaż starsze tygodnie</button>
@@ -433,6 +454,7 @@
             <button type="button" class="btn btn-outline" id="btn-sessions-more" hidden>Pokaż starsze</button>
           </div>
           <div class="gym-col">
+            <div class="card lower-b" id="lower-b" hidden></div>
             <h3 class="gym-sub">Ćwiczenia</h3>
             <ul class="ex-list" id="ex-list"></ul>
             <button type="button" class="btn btn-outline" id="btn-ex-more" hidden>Pokaż starsze ćwiczenia</button>
@@ -464,7 +486,7 @@
               <p class="g-cal-title" id="g-cal-title" aria-live="polite"></p>
               <button type="button" class="icon-btn" id="g-cal-next" aria-label="Następny miesiąc"><svg aria-hidden="true"><use href="#i-arrow-r"/></svg></button>
             </div>
-            <div class="g-cal-wd" aria-hidden="true"><span>nd</span><span>pn</span><span>wt</span><span>śr</span><span>czw</span><span>pt</span><span>sob</span></div>
+            <div class="g-cal-wd" aria-hidden="true"><span>pn</span><span>wt</span><span>śr</span><span>czw</span><span>pt</span><span>sob</span><span>nd</span></div>
             <div class="g-cal-grid" id="g-cal"></div>
             <div class="g-cal-foot">
               <span class="lg"><i class="g-cal-dot" aria-hidden="true"></i>dane z zegarka</span>
@@ -679,33 +701,77 @@
       </div>
 
       <div class="sheet-body">
-        <div class="field" id="gym-when">
-          <label for="w-date">Dzień</label>
-          <div class="date-row">
-            <input type="date" id="w-date" required>
-            <button type="button" class="chip gym-day" data-offset="0" aria-pressed="false">Dziś</button>
-            <button type="button" class="chip gym-day" data-offset="-1" aria-pressed="false">Wczoraj</button>
+        <details class="auto-fields" id="w-setup" open>
+          <summary><span id="w-setup-text">Trening</span></summary>
+          <div class="auto-body">
+            <div class="field">
+              <label for="w-date">Dzień</label>
+              <div class="date-row">
+                <input type="date" id="w-date">
+                <button type="button" class="chip gym-day" data-offset="0" aria-pressed="false">Dziś</button>
+                <button type="button" class="chip gym-day" data-offset="-1" aria-pressed="false">Wczoraj</button>
+              </div>
+            </div>
+            <fieldset class="field">
+              <legend>Trening</legend>
+              <div class="chips" id="w-trainings"></div>
+              <p class="hint" id="w-queue"></p>
+            </fieldset>
+            <fieldset class="field" id="w-variant" hidden>
+              <legend>Ile dziś nóg</legend>
+              <div class="chips">
+                <button type="button" class="chip" data-short="0" aria-pressed="true">Całe</button>
+                <button type="button" class="chip" data-short="1" aria-pressed="false">Słaby dzień, 3 ćwiczenia</button>
+              </div>
+            </fieldset>
+            <fieldset class="field">
+              <legend>Siłownia</legend>
+              <div class="chips" id="w-gyms"></div>
+              <input id="w-gym-other" autocomplete="off" enterkeyhint="done" maxlength="40" placeholder="np. Palumbo" aria-label="Nazwa innej siłowni" hidden>
+            </fieldset>
           </div>
+        </details>
+
+        <div class="seg-group" id="w-mode" role="group" aria-label="Sposób zapisu">
+          <button type="button" data-mode="tap" aria-pressed="true">Klikanie</button>
+          <button type="button" data-mode="text" aria-pressed="false">Tekst</button>
         </div>
 
-        <fieldset class="field" id="gym-which">
-          <legend>Trening</legend>
-          <div class="chips" id="w-trainings"></div>
-        </fieldset>
-
-        <div class="field">
-          <label for="w-text">Ćwiczenia</label>
-          <textarea id="w-text" rows="9" spellcheck="false" autocapitalize="sentences" placeholder="Pull up 20 - 2x6, 1x5&#10;M bench press 90 - 2x8&#10;DB side delts 14 (!) - 1x9, 1x8"></textarea>
-          <p class="hint" id="w-hint">Jak w notatkach: nazwa, ciężar, myślnik, serie. Możesz wkleić całą notatkę z datami, np. „19.11 (upper B)”: każdy trening trafi na swój dzień.</p>
+        <div class="gym-tap" id="w-tap">
+          <div class="gx-list" id="w-items"></div>
+          <button type="button" class="btn btn-outline" id="w-add"><svg aria-hidden="true"><use href="#i-plus"/></svg>Dodaj ćwiczenie</button>
         </div>
 
-        <div class="gym-preview" id="w-preview" aria-live="polite"></div>
+        <div class="gym-tap" id="w-note" hidden>
+          <div class="field">
+            <label for="w-text">Notatka</label>
+            <textarea id="w-text" rows="9" spellcheck="false" autocapitalize="sentences" placeholder="Pull up 20 - 1x7 (RIR 1), 1x6 (RIR 0)&#10;M bench press 90 - 2x8&#10;Incline bench press 70 - 1x5; 65 - 1x6, 1x7"></textarea>
+            <p class="hint">Jak w notatkach: nazwa, ciężar, myślnik, serie. RIR w nawiasie, lżejszy ciężar po średniku. Możesz wkleić całą notatkę z datami, np. „19.11 (upper B)”: każdy trening trafi na swój dzień.</p>
+          </div>
+          <div class="gym-preview" id="w-preview" aria-live="polite"></div>
+        </div>
         <p class="form-error" id="w-error" role="alert" hidden></p>
+        <p class="hint" id="w-saved" aria-live="polite"></p>
       </div>
 
       <div class="sheet-foot">
         <button type="button" class="btn btn-danger" id="w-delete" hidden>Usuń trening</button>
         <button type="submit" class="btn btn-primary" id="w-save">Zapisz trening</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="sheet" id="pick-sheet" aria-labelledby="pick-title">
+    <form id="pick-form" novalidate>
+      <div class="sheet-head">
+        <h2 id="pick-title">Dodaj ćwiczenie</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Zamknij">
+          <svg aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <input id="pick-search" autocomplete="off" enterkeyhint="done" maxlength="60" placeholder="Szukaj albo wpisz własne" aria-label="Szukaj ćwiczenia">
+        <div class="pick-list" id="pick-list"></div>
       </div>
     </form>
   </dialog>
@@ -831,9 +897,13 @@
   <script src="js/stats.js"></script>
   <script src="js/store.js"></script>
   <script src="js/workouts.js"></script>
+  <script src="js/plan.js"></script>
+  <script src="js/draft.js"></script>
+  <script src="js/datepicker.js"></script>
   <script src="js/barbell.js"></script>
   <script src="js/charts.js"></script>
   <script src="js/confetti.js"></script>
+  <script src="js/gymform.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

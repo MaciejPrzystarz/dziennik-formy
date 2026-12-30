@@ -122,11 +122,11 @@
     assert.ok(a.entries.some((e) => DF.stats.macroKcal(e) != null), 'demo has macros');
   });
 
-  test('weekWindow: Sunday to the last Saturday before the given day', () => {
-    assert.deepEqual(store.weekWindow('2026-10-11'), { start: '2026-10-04', end: '2026-10-10' }); // Sunday
-    assert.deepEqual(store.weekWindow('2026-10-14'), { start: '2026-10-04', end: '2026-10-10' }); // Wednesday
-    assert.deepEqual(store.weekWindow('2026-10-17'), { start: '2026-10-04', end: '2026-10-10' }); // Saturday: week not over
-    assert.deepEqual(store.weekWindow('2026-10-25'), { start: '2026-10-18', end: '2026-10-24' }); // DST change day
+  test('weekWindow: Monday to the last Sunday before the given day', () => {
+    assert.deepEqual(store.weekWindow('2027-01-11'), { start: '2027-01-04', end: '2027-01-10' }); // Monday
+    assert.deepEqual(store.weekWindow('2027-01-14'), { start: '2027-01-04', end: '2027-01-10' }); // Thursday
+    assert.deepEqual(store.weekWindow('2027-01-17'), { start: '2027-01-04', end: '2027-01-10' }); // Sunday: week not over
+    assert.deepEqual(store.weekWindow('2026-10-26'), { start: '2026-10-19', end: '2026-10-25' }); // DST change day
   });
 
   test('weeklyMerge: the finished week moves to main, later days wait', () => {

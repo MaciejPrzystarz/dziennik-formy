@@ -12,11 +12,14 @@ const files = [
   'web/js/stats.js',
   'web/js/store.js',
   'web/js/workouts.js',
+  'web/js/plan.js',
+  'web/js/draft.js',
   'tests/harness.js',
   'tests/utils.test.js',
   'tests/stats.test.js',
   'tests/store.test.js',
-  'tests/workouts.test.js'
+  'tests/workouts.test.js',
+  'tests/plan.test.js'
 ];
 
 const memory = new Map();

@@ -96,13 +96,13 @@
 
   test('streaks and weeks: days with only Garmin data are not logged days', () => {
     const entries = [
-      { date: '2026-10-04', mood: 3, steps: 9000, hrv: 50 },
-      { date: '2026-10-05', sleep: 7.5, sleepScore: 80, steps: 7000, restingHr: 52, hrv: 46 }, // Garmin only
-      { date: '2026-10-06', kcal: 2400, steps: 11000, restingHr: 54, vo2max: 47.1 }
+      { date: '2026-10-06', mood: 3, steps: 9000, hrv: 50 },
+      { date: '2026-10-07', sleep: 7.5, sleepScore: 80, steps: 7000, restingHr: 52, hrv: 46 }, // Garmin only
+      { date: '2026-10-08', kcal: 2400, steps: 11000, restingHr: 54, vo2max: 47.1 }
     ];
-    assert.equal(S.streaks(entries, '2026-10-06').current, 1);
+    assert.equal(S.streaks(entries, '2026-10-08').current, 1);
     assert.ok(!S.isLogged(entries[1]));
-    const w = S.weeks(entries, '2026-10-06').pop();
+    const w = S.weeks(entries, '2026-10-08').pop();
     assert.equal(w.logged, 2);
     assert.equal(w.garmin.steps.avg, 9000);
     assert.equal(w.garmin.restingHr.avg, 53);
@@ -126,8 +126,8 @@
     assert.equal(w[2].kcal.avg, 2500);
     assert.equal(w[2].macros.protein.avg, 160);
     assert.equal(w[2].trainings.length, 1);
-    assert.ok(w[2].days[4].future, 'Thursday is still ahead');
-    assert.equal(w[2].start, '2026-09-27', 'weeks start on Sunday');
+    assert.ok(w[2].days[3].future, 'Thursday is still ahead');
+    assert.equal(w[2].start, '2026-09-28', 'weeks start on Monday');
   });
 
   test('kcalState: 85–105% of the target is on target', () => {

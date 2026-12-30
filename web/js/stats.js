@@ -38,7 +38,7 @@
   // A day you logged yourself. Garmin fills sleep and its own numbers every day on its own, so those
   // alone don't count: streaks and "wpisy x/7" are about what you did.
   const isLogged = (e) => hasWeight(e) || typeof e.kcal === 'number' || hasMacros(e) || isTraining(e) ||
-    typeof e.mood === 'number' || (typeof e.note === 'string' && e.note.trim() !== '');
+    typeof e.mood === 'number' || !!e.dayType || (typeof e.note === 'string' && e.note.trim() !== '');
   // Garmin's daily numbers, averaged per week. vo2max is the last value of the week.
   const GARMIN_MEANS = ['steps', 'restingHr', 'stress', 'bodyBatteryHigh', 'bodyBatteryLow', 'hrv'];
 
@@ -226,8 +226,9 @@
     return 'ok';
   }
 
+  // Free days are part of the plan, so they don't pull the average up.
   function kcalSummary(entries, today, target) {
-    const recent = lastDays(entries, today, 7).filter((e) => typeof e.kcal === 'number');
+    const recent = lastDays(entries, today, 7).filter((e) => typeof e.kcal === 'number' && e.dayType !== 'free' && !(e.date === today && e.kcalFrom === 'fitatu'));
     if (!recent.length) return null;
     return {
       avg: recent.reduce((s, e) => s + e.kcal, 0) / recent.length,

@@ -337,13 +337,14 @@
     const days = history.map((h) => h.date);
     const kg = history.map((h) => (h.kg == null ? null : h.kg));
     const reps = history.map((h) => h.reps.reduce((a, b) => a + b, 0));
+    const max = history.map((h) => (h.e1rm == null ? null : Math.round(h.e1rm * 10) / 10));
     const hasKg = kg.some((v) => v != null);
     const options = base(c, days);
     options.scales.x.ticks.maxTicksLimit = window.innerWidth < 640 ? 4 : 7;
     options.scales.y.display = hasKg;
     options.scales.y.ticks.callback = (v) => `${U.fmt1(v).replace(',0', '')} kg`;
     if (hasKg) {
-      const vals = kg.filter((v) => v != null);
+      const vals = kg.concat(max).filter((v) => v != null);
       const span = Math.max(...vals) - Math.min(...vals);
       const pad = Math.max(2.5, span * 0.4);
       options.scales.y.beginAtZero = false; // a bar chart starts at 0 by default, which flattens the line
@@ -360,8 +361,8 @@
     };
     options.plugins.tooltip.callbacks.label = (item) => {
       const h = history[item.dataIndex];
-      if (item.dataset.type === 'line') return ` ${U.fmt1(item.parsed.y).replace(',0', '')} kg`;
-      return ` ${DF.workouts.formatSets(h.reps)} (${item.parsed.y} powt.)`;
+      if (item.dataset.type === 'line') return ` ${item.dataset.label} ${U.fmt1(item.parsed.y).replace(',0', '')} kg`;
+      return ` ${DF.workouts.describe(h)}`;
     };
     draw(canvas, {
       type: 'bar',
@@ -369,12 +370,16 @@
         labels: days,
         datasets: [
           {
-            type: 'line', label: 'Ciężar', data: kg, yAxisID: 'y', borderColor: c.red, backgroundColor: c.red,
-            borderWidth: 3, tension: 0.25, pointRadius: 4, pointHoverRadius: 6, spanGaps: true, order: 0, hidden: !hasKg
+            type: 'line', label: 'e1RM', data: max, yAxisID: 'y', borderColor: c.green, backgroundColor: c.green,
+            borderWidth: 3, tension: 0.25, pointRadius: days.length > 20 ? 0 : 4, pointHoverRadius: 6, spanGaps: true, order: 0, hidden: !hasKg
+          },
+          {
+            type: 'line', label: 'ciężar', data: kg, yAxisID: 'y', borderColor: c.red, backgroundColor: c.red,
+            borderWidth: 2, borderDash: [5, 5], tension: 0, pointRadius: 0, pointHoverRadius: 5, spanGaps: true, order: 1, hidden: !hasKg
           },
           {
             type: 'bar', label: 'Powtórzenia', data: reps, yAxisID: 'y2', backgroundColor: c.blue,
-            borderRadius: 4, maxBarThickness: 22, categoryPercentage: 0.7, order: 1
+            borderRadius: 4, maxBarThickness: 22, categoryPercentage: 0.7, order: 2
           }
         ]
       },

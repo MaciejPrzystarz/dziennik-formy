@@ -360,6 +360,8 @@
     {"date": "2026-12-25", "training": "Upper B", "sleep": 8.33, "sleepScore": 69, "steps": 6296, "restingHr": 61, "stress": 49, "bodyBatteryHigh": 37, "bodyBatteryLow": 5, "hrv": 37, "hrvStatus": "balanced", "workout": ["(Palumbo - pull)", "Pull up 20 - 2x6, 1x5", "C lats pullover 55 - 2x9, 1x8", "DB incline biceps 18 - 1x8, 2x7", "C rear delts - 2x9", "Biceps curls - 1x9"]},
     {"date": "2026-12-26", "sleep": 8.8, "sleepScore": 67, "steps": 8065, "restingHr": 58, "stress": 41, "bodyBatteryHigh": 57, "bodyBatteryLow": 5, "hrv": 44, "hrvStatus": "balanced"},
     {"date": "2026-12-27", "sleep": 8.53, "sleepScore": 73, "steps": 5015, "restingHr": 55, "stress": 32, "bodyBatteryHigh": 75, "bodyBatteryLow": 14, "hrv": 50, "hrvStatus": "balanced", "note": "(Woda okolo 3 stopnie) - morsowanie 4min, ostatnia 1 minuta z rękami i głowa na 3 sekundy na koniec."},
-    {"date": "2026-12-28", "sleep": 9.05, "sleepScore": 91, "steps": 3987, "restingHr": 54, "stress": 13, "bodyBatteryHigh": 100, "bodyBatteryLow": 25, "hrv": 64, "hrvStatus": "balanced"}
+    {"date": "2026-12-28", "sleep": 9.05, "sleepScore": 91, "steps": 9409, "restingHr": 54, "stress": 29, "bodyBatteryHigh": 100, "bodyBatteryLow": 25, "hrv": 64, "hrvStatus": "balanced"},
+    {"date": "2026-12-29", "sleep": 7.6, "sleepScore": 83, "steps": 5922, "restingHr": 56, "stress": 27, "bodyBatteryHigh": 90, "bodyBatteryLow": 39, "hrv": 54, "hrvStatus": "balanced"},
+    {"date": "2026-12-30", "sleep": 7.97, "sleepScore": 90, "steps": 1822, "restingHr": 53, "stress": 18, "bodyBatteryHigh": 94, "bodyBatteryLow": 59, "hrv": 56, "hrvStatus": "balanced"}
   ]
 }

@@ -1,13 +1,16 @@
 {
   "settings": {
     "name": "Maciej",
-    "startDate": "2026-09-28",
+    "startDate": "2027-01-03",
     "startWeight": 86.5,
-    "targetWeight": 78,
-    "targetDate": "2027-04-30",
-    "kcalTarget": 2300,
+    "targetWeight": 79,
+    "targetDate": "2027-05-31",
+    "kcalTarget": 2275,
+    "proteinTarget": 170,
+    "fatTarget": 63,
+    "carbsTarget": 256,
     "weeklyTrainings": 3,
-    "trainings": ["Upper A", "Upper B", "Rower"]
+    "trainings": ["Upper A", "Upper B", "Lower"]
   },
   "entries": [
     {"date": "2024-11-24", "workout": ["Lat pulldown 110 - 2x10, 1x9", "Cable row 60 - 1x11; 70 - 2x8", "Klateczka maszynka 65 - 1x8, 1x7", "Pec fly 87,5 - 1x7; 80 - 2x9", "Bareczki pec fly 65 - 1x7, 2x8", "Bareczki maszyna 40 - 1x10, 2x9", "Ławeczka bicepsik 15 - 2x9, 1x8", "Triceps sam wyciąg 15 - 2x10, 1x9"]},
